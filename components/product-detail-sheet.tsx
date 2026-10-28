@@ -261,7 +261,7 @@ export default function ProductDetailSheet({
                   <p
                     className={`text-[15px] ${
                       f.highlight
-                        ? "font-semibold text-[#533afd]"
+                        ? "font-semibold text-primary"
                         : "font-medium text-foreground"
                     } ${f.mono ? "tabular-nums" : ""}`}
                   >

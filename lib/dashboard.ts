@@ -366,29 +366,43 @@ async function getDashboardDataLegacy(
 }
 
 /**
+ * Dua angka laba bulan ini. `generateLabaRugi` menarik banyak baris lalu
+ * menjumlah di Node; hasilnya di-cache 60 detik supaya buka dashboard
+ * berikutnya di hari yang sama tidak mengulang rantai itu.
+ *
+ * supabaseAdmin (bukan cookie client) karena unstable_cache tidak boleh
+ * membaca cookie. Angkanya milik toko, bukan per pengguna. Batas tanggal
+ * tetap `new Date()` lokal server — jangan diganti ke WIB di sini.
+ */
+const getFinanceSummaryCached = unstable_cache(
+  async (
+    monthStart: string,
+    today: string
+  ): Promise<DashboardFinanceSummaryData> => {
+    const labaRugi = await generateLabaRugi(supabaseAdmin, monthStart, today);
+    return {
+      labaBersih: Number(labaRugi.hasil.laba_bersih || 0),
+      bebanOperasional: Number(labaRugi.hasil.beban_operasional || 0),
+    };
+  },
+  ["dashboard-finance-summary-v1"],
+  { revalidate: 60 }
+);
+
+/**
  * Ringkasan keuangan bulan berjalan (K3-04).
  *
  * SENGAJA dipisah dari `getDashboardData()` dan dipanggil dari `<Suspense>`
- * di halaman dashboard. `generateLabaRugi()` adalah rantai query + RPC yang
- * berurutan (penjualan, selisih kas, pembelian, retur, detail retur,
- * persediaan akhir, pengeluaran). Dulu seluruh halaman dashboard menunggu
- * rantai itu selesai hanya untuk menampilkan dua angka; sekarang konten utama
- * (pendapatan, pesanan, stok menipis, transaksi terbaru) dirender lebih dulu
- * dan ringkasan keuangan menyusul.
+ * di halaman dashboard. Konten utama dirender lebih dulu; kartu ini menyusul.
  *
  * Kegagalan di sini tidak boleh menjatuhkan halaman, jadi error dikembalikan
  * sebagai 0 (perilaku lama juga menelan error di sini).
  */
 export async function getDashboardFinanceSummary(): Promise<DashboardFinanceSummaryData> {
   try {
-    const supabase = await getServerSupabase();
     const monthStart = format(startOfMonth(new Date()), "yyyy-MM-dd");
     const today = format(new Date(), "yyyy-MM-dd");
-    const labaRugi = await generateLabaRugi(supabase, monthStart, today);
-    return {
-      labaBersih: Number(labaRugi.hasil.laba_bersih || 0),
-      bebanOperasional: Number(labaRugi.hasil.beban_operasional || 0),
-    };
+    return await getFinanceSummaryCached(monthStart, today);
   } catch (e) {
     console.error("Failed to load month finance summary:", e);
     return { labaBersih: 0, bebanOperasional: 0 };

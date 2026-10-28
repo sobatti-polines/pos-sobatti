@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 export interface LowStockItem {
   id: number;
@@ -18,16 +17,12 @@ export interface LowStockItem {
 let sharedItems: LowStockItem[] = [];
 const listeners = new Set<() => void>();
 let subscriptionCount = 0;
-let supabaseClient: ReturnType<typeof createClient> | null = null;
-let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
-let refetchTimer: ReturnType<typeof setTimeout> | null = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-// Satu aksi (checkout, barang masuk, stok opname) mengubah BANYAK baris tabel
-// `produk` sekaligus, dan tiap baris memicu satu event realtime. Tanpa
-// penggabungan, rentetan itu berubah menjadi rentetan pemindaian ulang
-// SELURUH tabel produk. Timer ini menahan event selama ±1,5 detik lalu
-// menjalankan satu refetch saja.
-const REFETCH_COALESCE_MS = 1500;
+// Publikasi realtime pada tabel produk membuat realtime.list_changes membaca
+// setiap perubahan stok. Satu penjualan mengubah banyak baris, dan itulah
+// sebagian besar waktu database. Banner boleh telat sampai 60 detik.
+const POLL_MS = 60_000;
 
 function notifyAll() {
   listeners.forEach((l) => l());
@@ -41,65 +36,41 @@ async function fetchItems() {
       notifyAll();
     }
   } catch {
-    // silent
+    // Data terakhir tetap. Kegagalan jaringan tidak mengosongkan banner.
   }
 }
 
-function scheduleFetch() {
-  if (refetchTimer) clearTimeout(refetchTimer);
-  refetchTimer = setTimeout(() => {
-    refetchTimer = null;
-    // Tidak perlu kerja bila tidak ada komponen yang menampilkan data ini.
-    if (subscriptionCount > 0) fetchItems();
-  }, REFETCH_COALESCE_MS);
-}
-
-function subscribeRealtime() {
-  if (channel) return;
-  supabaseClient = createClient();
-  channel = supabaseClient
-    .channel("low-stock-global")
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "produk" },
-      () => { scheduleFetch(); }
-    )
-    .subscribe();
-}
-
-function unsubscribeRealtime() {
-  if (channel && supabaseClient) {
-    supabaseClient.removeChannel(channel);
-    channel = null;
-    supabaseClient = null;
+function stopPoll() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
 }
 
-/**
- * Di perangkat kasir tab ini sering dibiarkan terbuka lama. Selama tab tidak
- * terlihat, langganan realtime dan refetch dihentikan supaya tidak memakai
- * kuota jaringan untuk UI yang tidak sedang dilihat; saat tab kembali aktif,
- * data diambil sekali lalu langganan dipasang lagi.
- */
+function startPoll() {
+  if (pollTimer || subscriptionCount <= 0) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  pollTimer = setInterval(() => {
+    if (subscriptionCount > 0 && document.visibilityState === "visible") {
+      fetchItems();
+    }
+  }, POLL_MS);
+}
+
 function handleVisibilityChange() {
   if (typeof document === "undefined") return;
   if (document.visibilityState === "visible") {
-    if (subscriptionCount > 0 && !channel) {
+    if (subscriptionCount > 0) {
       fetchItems();
-      subscribeRealtime();
+      startPoll();
     }
   } else {
-    unsubscribeRealtime();
-    if (refetchTimer) {
-      clearTimeout(refetchTimer);
-      refetchTimer = null;
-    }
+    stopPoll();
   }
 }
 
 export function useLowStockRealtime(initialData?: LowStockItem[]) {
   const [items, setItems] = useState<LowStockItem[]>(() => {
-    // Hydrate from server-provided initial data to avoid hydration mismatch
     if (initialData && initialData.length > 0 && sharedItems.length === 0) {
       sharedItems = initialData;
     }
@@ -110,14 +81,14 @@ export function useLowStockRealtime(initialData?: LowStockItem[]) {
     const listener = () => setItems([...sharedItems]);
     listeners.add(listener);
 
-    if (subscriptionCount === 0) {
-      fetchItems();
-      if (typeof document !== "undefined" && document.visibilityState !== "hidden") {
-        subscribeRealtime();
-      }
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
+    const pertama = subscriptionCount === 0;
     subscriptionCount++;
+
+    if (pertama) {
+      fetchItems();
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      if (document.visibilityState !== "hidden") startPoll();
+    }
 
     if (sharedItems.length > 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -128,16 +99,10 @@ export function useLowStockRealtime(initialData?: LowStockItem[]) {
       listeners.delete(listener);
       subscriptionCount--;
       if (subscriptionCount <= 0) {
-        unsubscribeRealtime();
+        stopPoll();
         document.removeEventListener("visibilitychange", handleVisibilityChange);
-        if (refetchTimer) {
-          clearTimeout(refetchTimer);
-          refetchTimer = null;
-        }
-        // sharedItems SENGAJA tidak dikosongkan. Sebelumnya cache dibuang setiap
-        // kali pengguna terakhir berhenti berlangganan, sehingga tiap pindah
-        // halaman memicu pemindaian ulang penuh. Sekarang data terakhir tetap
-        // ditampilkan lebih dulu; refetch tetap dijalankan saat mount berikutnya.
+        // sharedItems SENGAJA tidak dikosongkan. Pindah halaman menampilkan
+        // data terakhir lebih dulu; refetch jalan saat mount berikutnya.
       }
     };
   }, []);

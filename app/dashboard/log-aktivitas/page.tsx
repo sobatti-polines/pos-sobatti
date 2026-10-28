@@ -20,8 +20,6 @@ export default async function LogAktivitasPage() {
         entitas,
         id_entitas,
         deskripsi,
-        data_lama,
-        data_baru,
         created_at,
         id_pengguna,
         pengguna!inner(nama, username, level)

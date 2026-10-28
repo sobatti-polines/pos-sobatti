@@ -22,8 +22,6 @@ interface LogRecord {
   entitas: string;
   id_entitas: number | null;
   deskripsi: string;
-  data_lama: unknown;
-  data_baru: unknown;
   created_at: string;
   id_pengguna: number;
   pengguna: { nama: string; username: string; level: string } | null;
