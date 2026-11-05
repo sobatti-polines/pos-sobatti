@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { terbilangRupiah } from "@/lib/terbilang";
 import { PrintButton } from "./print-button";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { isOwnerLike } from "@/lib/roles";
 
 function formatIDR(value: number | string | null | undefined) {
   return new Intl.NumberFormat("id-ID", {
@@ -70,7 +70,7 @@ export default async function PoCustomPrintPage({
     .eq("username", user.email?.split("@")[0])
     .single();
 
-  if (!isAdminOrOwnerLike(pengguna?.level)) {
+  if (!isOwnerLike(pengguna?.level)) {
     redirect("/dashboard");
   }
 

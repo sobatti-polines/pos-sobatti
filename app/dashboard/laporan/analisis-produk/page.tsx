@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 import AnalisisProdukClient from "./analisis-produk-client";
 import { fetchAnalisisProduk } from "./actions";
 
@@ -16,7 +16,7 @@ export default async function AnalisisProdukPage() {
   if (!user) redirect("/");
   const username = user.email?.split("@")[0];
   const { data: pengguna } = await supabase.from("pengguna").select("level").eq("username", username).maybeSingle();
-  if (!isAdminOrOwnerLike(pengguna?.level)) redirect("/dashboard");
+  if (!canViewFinancials(pengguna?.level)) redirect("/dashboard");
 
   const endDate = today();
   const startDate = `${endDate.slice(0, 8)}01`;

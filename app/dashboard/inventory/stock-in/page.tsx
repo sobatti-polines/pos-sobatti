@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import StockInClient, { type ReorderPrefill, type StockInStats } from "./stock-in-client";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 interface ReorderRawItem {
   id_produk: number;
@@ -72,7 +72,8 @@ export default async function StockInPage({
 
   // Determine user role
   const { data: { user } } = await supabase.auth.getUser();
-  const isOwner = isOwnerLike(user?.user_metadata?.role);
+  // Tania (Admin Keuangan) boleh mengisi harga beli; Tata (Admin Operasional) tidak.
+  const isOwner = canViewFinancials(user?.user_metadata?.role);
 
   return (
     <StockInClient

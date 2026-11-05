@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
-import { DEV_ROLE, canManageDevRole, isOwnerLike, isUserManagedRole } from "@/lib/roles";
+import { DEV_ROLE, canManageDevRole, isOwnerLike, isUserManagedRole, normalizeRole } from "@/lib/roles";
 
 export type UserActionState = {
   success?: boolean;
@@ -271,7 +271,7 @@ export async function importUsers(
     const username = (r["Username"] || r["username"] || "").trim();
     const password = (r["Password"] || r["password"] || "").trim();
     const nama = (r["Nama Lengkap"] || r["Nama"] || r["nama"] || username).trim();
-    const rawLevel = (r["Level"] || r["Role"] || r["level"] || "KASIR").trim().toUpperCase();
+    const rawLevel = normalizeRole((r["Level"] || r["Role"] || r["level"] || "KASIR").trim().toUpperCase());
     if (rawLevel === DEV_ROLE) {
       errors.push(`Baris ${idx + 1}: Level DEV hanya dapat dibuat manual oleh server`);
       continue;

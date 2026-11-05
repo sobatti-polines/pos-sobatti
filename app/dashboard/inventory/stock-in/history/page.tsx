@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import StockInHistoryClient from "./history-client";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials, isOwnerLike } from "@/lib/roles";
 
 export default async function StockInHistoryPage() {
   const supabase = await createClient();
@@ -46,7 +46,8 @@ export default async function StockInHistoryPage() {
   const suppliers = (suppliersRes.data ?? []) as any[];
 
   const { data: { user } } = await supabase.auth.getUser();
-  const isOwner = isOwnerLike(user?.user_metadata?.role);
+  const isOwner = canViewFinancials(user?.user_metadata?.role);
+  const canVoid = isOwnerLike(user?.user_metadata?.role);
 
   return (
     <div className="flex-1 p-4 md:p-8 lg:p-12 w-full flex flex-col gap-4 md:gap-8 mx-auto h-full md:max-h-screen md:overflow-hidden">
@@ -59,7 +60,7 @@ export default async function StockInHistoryPage() {
         </p>
       </header>
 
-      <StockInHistoryClient initialHistory={historyData} suppliers={suppliers} isOwner={isOwner} />
+      <StockInHistoryClient initialHistory={historyData} suppliers={suppliers} isOwner={isOwner} canVoid={canVoid} />
     </div>
   );
 }

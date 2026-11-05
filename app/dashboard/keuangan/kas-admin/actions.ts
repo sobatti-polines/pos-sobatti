@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { logActivity } from "@/lib/activity-log";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 /* ------------------------------------------------------------------ */
 /*  Auth helpers                                                        */
@@ -30,8 +30,8 @@ async function getAuthUser() {
 
 function requireAdmin(pengguna: { level: string } | null): string | null {
   if (!pengguna) return "Unauthorized";
-  if (!isAdminOrOwnerLike(pengguna.level)) {
-    return "Akses ditolak — hanya ADMIN/OWNER";
+  if (!canViewFinancials(pengguna.level)) {
+    return "Akses ditolak — hanya Admin Keuangan/OWNER";
   }
   return null;
 }

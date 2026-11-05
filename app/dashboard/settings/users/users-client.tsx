@@ -13,7 +13,7 @@ import { createUser, updateUser, deleteUser, importUsers } from "./actions";
 import { exportToCSV, exportToPDF, yieldToPaint } from "@/lib/export-utils";
 import ImportCSVModal from "@/components/import-csv-modal";
 import { ExportDropdown } from "@/components/export-dropdown";
-import { CONTRACT_ROLE, DEV_ROLE, ROLE_LABELS, USER_MANAGED_ROLES } from "@/lib/roles";
+import { CONTRACT_ROLE, DEV_ROLE, ROLE_LABELS, USER_MANAGED_ROLES, normalizeRole } from "@/lib/roles";
 
 type User = {
   id: number;
@@ -181,7 +181,8 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
         <span className={`px-2.5 py-1 text-xs font-medium rounded-full ${
           u.level === "OWNER" ? "bg-purple-100 text-purple-700" :
           u.level === DEV_ROLE ? "bg-zinc-900 text-white" :
-          u.level === "ADMIN" ? "bg-blue-100 text-blue-700" :
+          normalizeRole(u.level) === "ADMIN_KEUANGAN" ? "bg-teal-100 text-teal-700" :
+          normalizeRole(u.level) === "ADMIN_OPERASIONAL" ? "bg-blue-100 text-blue-700" :
           u.level === CONTRACT_ROLE ? "bg-amber-100 text-amber-800" :
           u.level === "KARYAWAN" ? "bg-slate-100 text-slate-700" :
           "bg-emerald-100 text-emerald-700"
@@ -211,7 +212,7 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                 nama: user.nama || "",
                 username: user.username,
                 old_username: user.username,
-                level: user.level,
+                level: normalizeRole(user.level) || "KASIR",
                 aktif: user.aktif,
                 password: ""
               });
@@ -345,12 +346,13 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
       open={isImportOpen}
       onOpenChange={setIsImportOpen}
       title="Import Data Pengguna / Kasir"
-      description="Unggah file CSV dengan kolom Username, Password, Nama Lengkap, Level (ADMIN/KASIR/OWNER/KARYAWAN/KONTRAK), dan Status (aktif/nonaktif)."
+      description="Unggah file CSV dengan kolom Username, Password, Nama Lengkap, Level (ADMIN_OPERASIONAL/ADMIN_KEUANGAN/KASIR/OWNER/KARYAWAN/KONTRAK), dan Status (aktif/nonaktif)."
       templateFilename="Template_Import_Pengguna"
       templateHeaders={["Username", "Password", "Nama Lengkap", "Level", "Status"]}
       sampleRows={[
         ["kasir_budi", "password123", "Budi Raharjo", "KASIR", "aktif"],
-        ["admin_siti", "adminpass456", "Siti Aminah", "ADMIN", "aktif"],
+        ["admin_tata", "adminpass456", "Tata", "ADMIN_OPERASIONAL", "aktif"],
+        ["admin_tania", "adminpass789", "Tania", "ADMIN_KEUANGAN", "aktif"],
       ]}
       validateRow={(row) => {
         const username = row["Username"] || row["username"] || "";

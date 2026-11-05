@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getStoreSettings } from "@/lib/store-settings";
 import LaporanKasirClient from "./laporan-kasir-client";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +14,8 @@ export default async function LaporanKasirPage() {
   if (!user) redirect("/");
 
   const role = user.user_metadata?.role;
-  // Laporan kas (kasir harian) untuk admin & owner.
-  if (!isAdminOrOwnerLike(role)) redirect("/dashboard");
+  // Laporan kas (kasir harian) untuk Admin Keuangan & Owner.
+  if (!canViewFinancials(role)) redirect("/dashboard");
 
   const reports = await fetchAllRows(supabase, (db, from, to) =>
     db

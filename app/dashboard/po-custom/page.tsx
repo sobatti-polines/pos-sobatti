@@ -7,7 +7,7 @@ import PoCustomClient, {
   type PoCustomRecord,
   type ProductOption,
 } from "./po-custom-client";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { isOwnerLike } from "@/lib/roles";
 
 export default async function PoCustomPage() {
   const supabase = await createClient();
@@ -23,7 +23,7 @@ export default async function PoCustomPage() {
     .eq("username", user.email?.split("@")[0])
     .single();
 
-  if (!isAdminOrOwnerLike(pengguna?.level)) {
+  if (!isOwnerLike(pengguna?.level)) {
     redirect("/dashboard");
   }
 

@@ -4,7 +4,7 @@ import { format, startOfMonth } from "date-fns";
 import { getStoreSettings } from "@/lib/store-settings";
 import { getLaporanKas } from "./actions";
 import LaporanKasClient from "./laporan-kas-client";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +15,9 @@ export default async function LaporanKasPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/");
 
-  // Laporan kas (kedua kas) untuk admin & owner
+  // Laporan kas (kedua kas) untuk Admin Keuangan & Owner
   const role = user.user_metadata?.role;
-  if (!isAdminOrOwnerLike(role)) redirect("/dashboard");
+  if (!canViewFinancials(role)) redirect("/dashboard");
 
   const start = format(startOfMonth(new Date()), "yyyy-MM-dd");
   const end = format(new Date(), "yyyy-MM-dd");

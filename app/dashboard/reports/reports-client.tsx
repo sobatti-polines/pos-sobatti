@@ -169,15 +169,15 @@ export default function ReportsClient({ transactions, details, products, isOwner
 
   const handleExportCSV = () =>
     jalankanExport(async () => {
-      const headers = ["Produk", "Jumlah Transaksi", "Pendapatan"];
-      const data = topProducts.map(p => [p.name, p.count, p.revenue]);
+      const headers = isOwner ? ["Produk", "Jumlah Transaksi", "Pendapatan"] : ["Produk", "Jumlah Transaksi"];
+      const data = topProducts.map(p => isOwner ? [p.name, p.count, p.revenue] : [p.name, p.count]);
       await exportToCSV("Laporan_Produk_Terlaris", headers, data);
     });
 
   const handleExportPDF = () =>
     jalankanExport(async () => {
-      const headers = ["Produk", "Jumlah Transaksi", "Pendapatan"];
-      const data = topProducts.map(p => [p.name, p.count, formatIDR(p.revenue)]);
+      const headers = isOwner ? ["Produk", "Jumlah Transaksi", "Pendapatan"] : ["Produk", "Jumlah Transaksi"];
+      const data = topProducts.map(p => isOwner ? [p.name, p.count, formatIDR(p.revenue)] : [p.name, p.count]);
       await exportToPDF("Laporan_Produk_Terlaris", "Laporan Produk Terlaris", headers, data);
     });
 

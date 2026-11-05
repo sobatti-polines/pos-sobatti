@@ -706,7 +706,7 @@ function FormBody({
             <Check className="w-4 h-4 shrink-0" />
             Barang masuk berhasil disimpan
           </span>
-          {lastInsertId && (
+          {isOwner && lastInsertId && (
             <Link
               href={`/dashboard/inventory/stock-in/print/${lastInsertId}`}
               target="_blank"
@@ -725,7 +725,7 @@ function FormBody({
         <div className="shrink-0 flex items-center gap-2 px-6 py-3 bg-primary/5 text-sm border-b border-border">
           <Info className="w-4 h-4 shrink-0 text-primary" />
           <span className="text-foreground/80">
-            Mode Admin: Hanya input jumlah stok. Harga beli akan ditentukan oleh Owner.
+            Mode Admin: Hanya input jumlah stok. Harga beli akan ditentukan oleh Owner/Admin Keuangan.
           </span>
         </div>
       )}

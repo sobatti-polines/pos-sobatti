@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import ReportsClient from "./reports-client";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 import { redirect } from "next/navigation";
 
 export default async function ReportsPage() {
@@ -54,7 +54,7 @@ export default async function ReportsPage() {
         transactions={transactions} 
         details={details}
         products={products}
-        isOwner={isOwnerLike(user.user_metadata?.role)}
+        isOwner={canViewFinancials(user.user_metadata?.role)}
       />
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 export type UnitTotal = { satuan: string; qty: number };
 export type ProductSalesRow = {
@@ -81,7 +81,7 @@ async function requireManagement() {
 
   const username = user.email?.split("@")[0];
   const { data: pengguna } = await supabase.from("pengguna").select("level").eq("username", username).maybeSingle();
-  if (!isAdminOrOwnerLike(pengguna?.level)) return { supabase, error: "Anda tidak memiliki akses ke analisis produk." };
+  if (!canViewFinancials(pengguna?.level)) return { supabase, error: "Anda tidak memiliki akses ke analisis produk." };
   return { supabase, error: null };
 }
 

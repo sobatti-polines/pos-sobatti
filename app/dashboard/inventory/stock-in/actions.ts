@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials, isAdminOrOwnerLike, isOwnerLike } from "@/lib/roles";
 
 async function getAuthUser() {
   const supabase = await createClient();
@@ -74,12 +74,16 @@ const stockInRowSchema = z.object({
 export async function addStockIn(
   rows: z.infer<typeof stockInRowSchema>[]
 ) {
-  const supabase = await createClient();
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  const { supabase, pengguna } = await getAuthUser();
+  if (!supabase) {
     return { error: "Unauthorized" };
   }
+  if (!pengguna || !isAdminOrOwnerLike(pengguna.level)) {
+    return { error: "Akses ditolak — hanya Admin/OWNER" };
+  }
+  // Harga beli hanya boleh diisi role yang boleh melihat modal (Admin Keuangan/OWNER).
+  // Admin Operasional selalu dikirim 0, sama seperti perilaku UI-nya.
+  const canInputPrice = canViewFinancials(pengguna.level);
 
   // Validate every row
   for (let i = 0; i < rows.length; i++) {
@@ -133,7 +137,7 @@ export async function addStockIn(
         id_produk: r.id_produk,
         supplied_qty: r.supplied_qty,
         supplied_unit: r.supplied_unit,
-        total_cost: r.total_cost,
+        total_cost: canInputPrice ? r.total_cost : 0,
         tgl_masuk: r.tgl_masuk,
         id_supplier: r.id_supplier,
         keterangan: r.keterangan || null,
@@ -161,7 +165,7 @@ export async function addStockIn(
     aksi: "CREATE",
     entitas: "barang_masuk",
     deskripsi: buildDeskripsi({ aksi: "CREATE", entitas: "barang_masuk", data_baru: { jumlah_item: rows.length } as unknown as Record<string, unknown> }),
-    data_baru: { items: rows.map(r => ({ id_produk: r.id_produk, supplied_qty: r.supplied_qty, total_cost: r.total_cost })) } as unknown as Record<string, unknown>,
+    data_baru: { items: rows.map(r => ({ id_produk: r.id_produk, supplied_qty: r.supplied_qty, total_cost: canInputPrice ? r.total_cost : 0 })) } as unknown as Record<string, unknown>,
   });
 
   // Non-blocking: pengguna tidak menunggu refetch seluruh katalog produk.
@@ -183,8 +187,9 @@ export async function voidBarangMasuk(id: number, alasan: string) {
   const { supabase, pengguna } = await getAuthUser();
   if (!supabase) return { error: "Unauthorized" };
 
-  const err = requireAdmin(pengguna);
-  if (err) return { error: err };
+  if (!pengguna || !isOwnerLike(pengguna.level)) {
+    return { error: "Akses ditolak — hanya OWNER yang dapat membatalkan barang masuk" };
+  }
 
   const parsed = voidStockInSchema.safeParse({ id, alasan });
   if (!parsed.success) {
@@ -243,6 +248,10 @@ export async function getBarangMasukForRetur(
 
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
+  // Data retur memuat harga pokok → hanya role yang boleh lihat modal.
+  if (!canViewFinancials(pengguna!.level)) {
+    return { error: "Akses ditolak — retur hanya untuk Admin Keuangan/OWNER" };
+  }
 
   const parsed = getBarangMasukSchema.safeParse(data);
   if (!parsed.success) {
@@ -314,6 +323,10 @@ export async function createReturPembelian(
 
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
+  // Retur supplier mengubah stok gudang + AVCO → hanya role yang boleh lihat modal.
+  if (!canViewFinancials(pengguna!.level)) {
+    return { error: "Akses ditolak — retur hanya untuk Admin Keuangan/OWNER" };
+  }
 
   const parsed = createReturSchema.safeParse(data);
   if (!parsed.success) {

@@ -83,10 +83,12 @@ export default function StockInHistoryClient({
   initialHistory,
   suppliers,
   isOwner = false,
+  canVoid = false,
 }: {
   initialHistory: StockInHistoryRecord[];
   suppliers: SupplierRecord[];
   isOwner?: boolean;
+  canVoid?: boolean;
 }) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
@@ -374,22 +376,24 @@ export default function StockInHistoryClient({
       render: (h) => {
         return (
           <div className="flex justify-end gap-1">
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
-            >
-              <a
-                href={`/dashboard/inventory/stock-in/print/${h.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Cetak Dokumen"
-                title="Cetak Dokumen"
+            {isOwner && (
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
               >
-                <Printer className="h-4 w-4" />
-              </a>
-            </Button>
+                <a
+                  href={`/dashboard/inventory/stock-in/print/${h.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Cetak Dokumen"
+                  title="Cetak Dokumen"
+                >
+                  <Printer className="h-4 w-4" />
+                </a>
+              </Button>
+            )}
             {!isVoided(h) && (
               <>
                 <Button
@@ -416,16 +420,18 @@ export default function StockInHistoryClient({
                 >
                   <Pencil className="h-4 w-4" />
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Batalkan"
-                  className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                  disabled={isPending}
-                  onClick={() => handleOpenVoid(h)}
-                >
-                  <Ban className="h-4 w-4" />
-                </Button>
+                {canVoid && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Batalkan"
+                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    disabled={isPending}
+                    onClick={() => handleOpenVoid(h)}
+                  >
+                    <Ban className="h-4 w-4" />
+                  </Button>
+                )}
               </>
             )}
           </div>

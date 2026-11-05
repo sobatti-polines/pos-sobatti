@@ -1,11 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { generateArusKas } from "@/lib/laporan-keuangan";
 import { getStoreSettings } from "@/lib/store-settings";
+import { canViewFinancials } from "@/lib/roles";
 import { startOfMonth, format } from "date-fns";
+import { redirect } from "next/navigation";
 import ArusKasClient from "./arus-kas-client";
 
 export default async function ArusKasPage() {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/");
+  if (!canViewFinancials(user.user_metadata?.role)) redirect("/dashboard");
+
   const start = format(startOfMonth(new Date()), "yyyy-MM-dd");
   const end = format(new Date(), "yyyy-MM-dd");
 

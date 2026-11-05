@@ -48,7 +48,7 @@ import { useRouter } from "next/navigation";
 import { NavLinkPending } from "@/components/nav-link-pending";
 import { UserProfileCard } from "@/components/user-profile-card";
 import { Button } from "@/components/ui/button";
-import { isAttendanceOnlyRole, isManagementRole, isOwnerLike, isStaffRole, KASIR_ROLE } from "@/lib/roles";
+import { canViewFinancials, isAttendanceOnlyRole, isManagementRole, isOwnerLike, isStaffRole, KASIR_ROLE } from "@/lib/roles";
 
 const bottomLinks = [
   { href: "/dashboard/settings", label: "Pengaturan", icon: Settings },
@@ -121,6 +121,7 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
   const isOwner = isOwnerLike(role);
   const isStaff = isStaffRole(role);
   const isManagement = isManagementRole(role);
+  const isFinancial = canViewFinancials(role);
   const isAttendanceOnly = isAttendanceOnlyRole(role);
 
   return (
@@ -228,23 +229,27 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                       <NavLinkPending />
                     </Link>
 
-                    <Link href="/dashboard/customers" className={linkClass("/dashboard/customers")}>
-                      <Users className="w-5 h-5" />
-                      <span>Pelanggan</span>
-                      <NavLinkPending />
-                    </Link>
+                    {isOwner && (
+                      <>
+                        <Link href="/dashboard/customers" className={linkClass("/dashboard/customers")}>
+                          <Users className="w-5 h-5" />
+                          <span>Pelanggan</span>
+                          <NavLinkPending />
+                        </Link>
 
-                    <Link href="/dashboard/suppliers" className={linkClass("/dashboard/suppliers")}>
-                      <Truck className="w-5 h-5" />
-                      <span>Supplier</span>
-                      <NavLinkPending />
-                    </Link>
+                        <Link href="/dashboard/suppliers" className={linkClass("/dashboard/suppliers")}>
+                          <Truck className="w-5 h-5" />
+                          <span>Supplier</span>
+                          <NavLinkPending />
+                        </Link>
 
-                    <Link href="/dashboard/po-custom" className={linkClass("/dashboard/po-custom")}>
-                      <ClipboardList className="w-5 h-5" />
-                      <span>PO Custom</span>
-                      <NavLinkPending />
-                    </Link>
+                        <Link href="/dashboard/po-custom" className={linkClass("/dashboard/po-custom")}>
+                          <ClipboardList className="w-5 h-5" />
+                          <span>PO Custom</span>
+                          <NavLinkPending />
+                        </Link>
+                      </>
+                    )}
 
                     <div>
                       <div
@@ -274,33 +279,41 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                           <span>Riwayat Masuk</span>
                           <NavLinkPending />
                         </Link>
-                        {isOwner && (
+                        {isFinancial && (
                           <Link href="/dashboard/inventory/stock-in/tentukan-harga" className={subLinkClass("/dashboard/inventory/stock-in/tentukan-harga")}>
                             <DollarSign className="w-4 h-4" />
                             <span>Tentukan Harga</span>
                             <NavLinkPending />
                           </Link>
                         )}
-                        <Link href="/dashboard/inventory/stock-in/retur" className={subLinkClass("/dashboard/inventory/stock-in/retur")}>
-                          <RotateCcw className="w-4 h-4" />
-                          <span>Retur Barang</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/inventory/stock-in/retur/history" className={subLinkClass("/dashboard/inventory/stock-in/retur/history")}>
-                          <Receipt className="w-4 h-4" />
-                          <span>Riwayat Retur</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/inventory/stock-opname" className={subLinkClass("/dashboard/inventory/stock-opname")}>
-                          <ClipboardList className="w-4 h-4" />
-                          <span>Stok Opname</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/inventory/stock-opname/history" className={subLinkClass("/dashboard/inventory/stock-opname/history")}>
-                          <Receipt className="w-4 h-4" />
-                          <span>Riwayat Opname</span>
-                          <NavLinkPending />
-                        </Link>
+                        {isFinancial && (
+                          <>
+                            <Link href="/dashboard/inventory/stock-in/retur" className={subLinkClass("/dashboard/inventory/stock-in/retur")}>
+                              <RotateCcw className="w-4 h-4" />
+                              <span>Retur Barang</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/inventory/stock-in/retur/history" className={subLinkClass("/dashboard/inventory/stock-in/retur/history")}>
+                              <Receipt className="w-4 h-4" />
+                              <span>Riwayat Retur</span>
+                              <NavLinkPending />
+                            </Link>
+                          </>
+                        )}
+                        {isOwner && (
+                          <>
+                            <Link href="/dashboard/inventory/stock-opname" className={subLinkClass("/dashboard/inventory/stock-opname")}>
+                              <ClipboardList className="w-4 h-4" />
+                              <span>Stok Opname</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/inventory/stock-opname/history" className={subLinkClass("/dashboard/inventory/stock-opname/history")}>
+                              <Receipt className="w-4 h-4" />
+                              <span>Riwayat Opname</span>
+                              <NavLinkPending />
+                            </Link>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -322,43 +335,50 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                           <span>Ringkasan</span>
                           <NavLinkPending />
                         </Link>
-                        {isManagement && (
+                        {isFinancial && (
                           <Link href="/dashboard/laporan/analisis-produk" className={subLinkClass("/dashboard/laporan/analisis-produk")} onClick={() => setIsOpen(false)}>
                             <BarChart3 className="w-4 h-4" />
                             <span>Analisis Produk</span>
                             <NavLinkPending />
                           </Link>
                         )}
-                        <Link href="/dashboard/laporan/laba-rugi" className={subLinkClass("/dashboard/laporan/laba-rugi")} onClick={() => setIsOpen(false)}>
-                          <TrendingUp className="w-4 h-4" />
-                          <span>Laba Rugi</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/laporan/neraca" className={subLinkClass("/dashboard/laporan/neraca")} onClick={() => setIsOpen(false)}>
-                          <Scale className="w-4 h-4" />
-                          <span>Neraca</span>
-                          <NavLinkPending />
-                        </Link>
+                        {isFinancial && (
+                          <>
+                            <Link href="/dashboard/laporan/laba-rugi" className={subLinkClass("/dashboard/laporan/laba-rugi")} onClick={() => setIsOpen(false)}>
+                              <TrendingUp className="w-4 h-4" />
+                              <span>Laba Rugi</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/laporan/neraca" className={subLinkClass("/dashboard/laporan/neraca")} onClick={() => setIsOpen(false)}>
+                              <Scale className="w-4 h-4" />
+                              <span>Neraca</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/laporan/pergerakan-harga" className={subLinkClass("/dashboard/laporan/pergerakan-harga")} onClick={() => setIsOpen(false)}>
+                              <TrendingUp className="w-4 h-4" />
+                              <span>Pergerakan Harga</span>
+                              <NavLinkPending />
+                            </Link>
+                          </>
+                        )}
                         {isOwner && (
-                          <Link href="/dashboard/laporan/pergerakan-harga" className={subLinkClass("/dashboard/laporan/pergerakan-harga")} onClick={() => setIsOpen(false)}>
-                            <TrendingUp className="w-4 h-4" />
-                            <span>Pergerakan Harga</span>
+                          <Link href="/dashboard/laporan/stok-opname" className={subLinkClass("/dashboard/laporan/stok-opname")} onClick={() => setIsOpen(false)}>
+                            <ClipboardList className="w-4 h-4" />
+                            <span>Stok Opname</span>
                             <NavLinkPending />
                           </Link>
                         )}
-                        <Link href="/dashboard/laporan/stok-opname" className={subLinkClass("/dashboard/laporan/stok-opname")} onClick={() => setIsOpen(false)}>
-                          <ClipboardList className="w-4 h-4" />
-                          <span>Stok Opname</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/laporan/kas" className={subLinkClass("/dashboard/laporan/kas")} onClick={() => setIsOpen(false)}>
-                          <Coins className="w-4 h-4" />
-                          <span>Laporan Kas</span>
-                          <NavLinkPending />
-                        </Link>
+                        {isFinancial && (
+                          <Link href="/dashboard/laporan/kas" className={subLinkClass("/dashboard/laporan/kas")} onClick={() => setIsOpen(false)}>
+                            <Coins className="w-4 h-4" />
+                            <span>Laporan Kas</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
                       </div>
                     </div>
 
+                    {isFinancial && (
                     <div className="mt-4 pt-4 border-t border-border/50">
                       <div className="px-3 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                         Kasir & Keuangan
@@ -374,11 +394,13 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                           <span>Riwayat Kas Harian</span>
                           <NavLinkPending />
                         </Link>
-                        <Link href="/dashboard/keuangan/pengeluaran" className={linkClass("/dashboard/keuangan/pengeluaran")} onClick={() => setIsOpen(false)}>
-                          <Wallet className="w-5 h-5" />
-                          <span>Pengeluaran</span>
-                          <NavLinkPending />
-                        </Link>
+                        {isOwner && (
+                          <Link href="/dashboard/keuangan/pengeluaran" className={linkClass("/dashboard/keuangan/pengeluaran")} onClick={() => setIsOpen(false)}>
+                            <Wallet className="w-5 h-5" />
+                            <span>Pengeluaran</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
                         <Link href="/dashboard/keuangan/arus-kas" className={linkClass("/dashboard/keuangan/arus-kas")} onClick={() => setIsOpen(false)}>
                           <ArrowLeftRight className="w-5 h-5" />
                           <span>Arus Kas</span>
@@ -386,7 +408,9 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                         </Link>
                       </div>
                     </div>
+                    )}
 
+                    {isOwner && (
                     <div className="mt-4 pt-4 border-t border-border/50">
                       <div className="px-3 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                         Tools
@@ -414,6 +438,7 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                         </Link>
                       </div>
                     </div>
+                    )}
                   </>
                 )}
 
@@ -476,7 +501,9 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
               </nav>
 
               <div className="flex flex-col gap-2 mt-8 pt-6 border-t border-border">
-                {!isAttendanceOnly && role !== KASIR_ROLE && bottomLinks.map(({ href, label, icon: Icon }) => (
+                {!isAttendanceOnly && role !== KASIR_ROLE && bottomLinks
+                  .filter((link) => isOwner || link.href !== "/dashboard/settings/keuangan")
+                  .map(({ href, label, icon: Icon }) => (
                   <Link key={href} href={href} className={linkClass(href)}>
                     <Icon className="w-5 h-5" />
                     <span>{label}</span>

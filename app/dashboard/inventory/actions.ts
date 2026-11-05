@@ -33,6 +33,12 @@ async function requireOwner() {
   return { ok: isOwnerLike(pengguna?.level), supabase };
 }
 
+/** Guard tambah/edit/hapus/import produk — Owner/Developer saja. */
+async function requireProductEditor() {
+  const { ok } = await requireOwner();
+  return ok;
+}
+
 export type BulkPriceProductType = "ALL" | "MASTER" | "PAKET";
 export type BulkPriceDirection = "NAIK" | "TURUN";
 
@@ -274,7 +280,7 @@ export interface BulkPriceUpdatedRow {
 }
 
 export async function addProduct(data: ProductData) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
   const bigPriceError = validateBigPrices(data);
   if (bigPriceError) return { error: bigPriceError };
@@ -329,7 +335,7 @@ export async function addProduct(data: ProductData) {
 }
 
 export async function updateProduct(id: number, data: ProductData) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
   const bigPriceError = validateBigPrices(data);
   if (bigPriceError) return { error: bigPriceError };
@@ -373,7 +379,7 @@ export async function updateProduct(id: number, data: ProductData) {
 }
 
 export async function deleteProduct(id: number) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   const supabase = await createClient();
@@ -424,7 +430,7 @@ export async function deleteProduct(id: number) {
 
 
 export async function forceDeleteProduct(id: number) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   const supabase = await createClient();
@@ -494,7 +500,7 @@ export async function forceDeleteProduct(id: number) {
 }
 
 export async function deleteProducts(ids: number[]) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   const uniqueIds = [...new Set(ids)];
@@ -797,7 +803,7 @@ export async function getProductMutationHistory(productId: number) {
 export async function importProducts(
   rows: Record<string, string>[]
 ) {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   if (!rows || rows.length === 0) {
@@ -1118,7 +1124,7 @@ export async function importProducts(
  *  - Produk tanpa merk pakai kode "NO"
  */
 export async function generateAllSkuBarcode() {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   // Pakai admin client (service_role) untuk bypass RLS — operasi bulk update
@@ -1301,7 +1307,7 @@ export async function generateSkuBarcode(input: {
   nama_produk: string;
   id_merk: number | null;
 }): Promise<{ sku?: string; barcode?: string; error?: string }> {
-  const ok = await requireAuth();
+  const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
   const nama = input?.nama_produk?.trim() ?? "";

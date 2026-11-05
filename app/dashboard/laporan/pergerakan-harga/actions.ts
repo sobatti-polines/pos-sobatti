@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 type PriceSource = "trigger" | "backfill_log" | "initial";
 type ChangeDirection = "naik" | "turun" | "campuran" | "awal" | "tetap";
@@ -191,7 +191,7 @@ async function requireOwner() {
     .eq("username", username)
     .maybeSingle();
 
-  if (!isOwnerLike(pengguna?.level)) return { supabase, error: "Forbidden" };
+  if (!canViewFinancials(pengguna?.level)) return { supabase, error: "Forbidden" };
   return { supabase, error: null };
 }
 

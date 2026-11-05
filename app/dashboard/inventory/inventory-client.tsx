@@ -291,6 +291,7 @@ export default function InventoryClient({
   lokasiAreas,
   merks,
   isOwner,
+  canViewFinancials = false,
 }: {
   initialProducts: Product[];
   categories: { id: number; nama: string }[];
@@ -298,6 +299,7 @@ export default function InventoryClient({
   lokasiAreas: { id: number; nama: string }[];
   merks: { id: number; nama: string }[];
   isOwner?: boolean;
+  canViewFinancials?: boolean;
 }) {
   // Daftar produk dipegang lokal, di-seed sekali dari server (pola sama dengan
   // POS di app/pos/pos-client.tsx). Mutasi memperbarui state ini langsung,
@@ -926,7 +928,7 @@ export default function InventoryClient({
       "HPP (AVCO)",
       "Total Aset",
     ];
-    const headers = isOwner ? allHeaders : allHeaders.filter((_, i) => ![8, 10, 11, 24, 25].includes(i));
+    const headers = canViewFinancials ? allHeaders : allHeaders.filter((_, i) => ![8, 10, 11, 24, 25].includes(i));
     const data = filteredData.map(p => {
       const row = [
         p.nama_produk,
@@ -959,7 +961,7 @@ export default function InventoryClient({
         p.harga_pokok_avco ?? 0,
         p.nilai_persediaan ?? 0,
       ];
-      return isOwner ? row : row.filter((_, i) => ![8, 10, 11, 20, 21, 22, 27, 28].includes(i));
+      return canViewFinancials ? row : row.filter((_, i) => ![8, 10, 11, 20, 21, 22, 27, 28].includes(i));
     });
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -969,7 +971,7 @@ export default function InventoryClient({
 
   const handleExportPDF = async () => {
     const allHeaders = ["SKU", "Barcode", "Item", "Kategori", "Lokasi", "Stok Display", "Stok Gudang", "Harga Modal", "HPP (AVCO)", "Total Aset", "Harga Retail", "Harga Grosir", "Harga Promo", "Harga Besar"];
-    const headers = isOwner ? allHeaders : allHeaders.filter((_, i) => ![7, 8, 9, 11, 12].includes(i));
+    const headers = canViewFinancials ? allHeaders : allHeaders.filter((_, i) => ![7, 8, 9, 11, 12].includes(i));
     const data = filteredData.map(p => {
       const row = [
         p.sku || "-", p.barcode || "-", p.nama_produk, p.kategori?.nama || "-",
@@ -979,7 +981,7 @@ export default function InventoryClient({
         formatIDR(p.harga_jual_satuan), formatIDR(p.harga_jual_grosir), p.harga_jual_promo ? formatIDR(p.harga_jual_promo) : "-",
         bigPriceOf(p) != null ? formatIDR(bigPriceOf(p)!) : "-"
       ];
-      return isOwner ? row : row.filter((_, i) => ![7, 8, 9, 11, 12].includes(i));
+      return canViewFinancials ? row : row.filter((_, i) => ![7, 8, 9, 11, 12].includes(i));
     });
     
     const now = new Date();
@@ -1080,7 +1082,7 @@ export default function InventoryClient({
         );
       },
     },
-    ...(isOwner ? [{ key: "harga_modal" as const, header: "Harga Modal", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{formatIDR(p.harga_modal)}</span> }] : []),
+    ...(canViewFinancials ? [{ key: "harga_modal" as const, header: "Harga Modal", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{formatIDR(p.harga_modal)}</span> }] : []),
     { key: "harga_jual_satuan", header: "Harga Retail", sortable: true, headerClassName: "text-left w-[140px]", render: (p) => (
       <div className="flex flex-col">
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
@@ -1093,10 +1095,8 @@ export default function InventoryClient({
         <span className="tabular-nums">{formatIDR(p.harga_jual_satuan)}</span>
       </div>
     )},
-    ...(isOwner ? [
-      { key: "harga_jual_grosir" as const, header: "Harga Grosir", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{formatIDR(p.harga_jual_grosir)}</span> },
-      { key: "harga_jual_promo" as const, header: "Harga Promo", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{p.harga_jual_promo != null ? formatIDR(p.harga_jual_promo) : "-"}</span> },
-    ] : []),
+    { key: "harga_jual_grosir", header: "Harga Grosir", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{formatIDR(p.harga_jual_grosir)}</span> },
+    { key: "harga_jual_promo", header: "Harga Promo", sortable: true, headerClassName: "text-left w-[140px]", render: (p: Product) => <span className="tabular-nums">{p.harga_jual_promo != null ? formatIDR(p.harga_jual_promo) : "-"}</span> },
     {
       key: "harga_jual_besar_satuan", header: "Harga Besar", sortable: true, headerClassName: "text-left w-[150px]",
       render: (p) => {
@@ -1138,17 +1138,21 @@ export default function InventoryClient({
             <ArrowDown className="h-4 w-4" />
           </Button>
         )}
-        <Button variant="outline" size="icon" aria-label="Edit" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-foreground" onClick={(e) => handleEditClick(e, p)} disabled={editingId !== null}>
-          <Edit2 className="h-4 w-4" />
-        </Button>
-        <Button variant="outline" size="icon" aria-label="Hapus" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => { e.stopPropagation(); setDeleteTarget(p); }} disabled={editingId !== null}>
-          <Trash2 className="h-4 w-4" />
-        </Button>
+        {isOwner && (
+          <>
+            <Button variant="outline" size="icon" aria-label="Edit" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-foreground" onClick={(e) => handleEditClick(e, p)} disabled={editingId !== null}>
+              <Edit2 className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="icon" aria-label="Hapus" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => { e.stopPropagation(); setDeleteTarget(p); }} disabled={editingId !== null}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </>
+        )}
       </div>
     ),
   };
 
-  const columns = showAvcoCols && isOwner
+  const columns = showAvcoCols && canViewFinancials
     ? [...baseColumns, ...avcoColumns, actionsColumn]
     : [...baseColumns, actionsColumn];
 
@@ -1215,7 +1219,9 @@ export default function InventoryClient({
         editingId={null}
         onRowClick={(p) => setSelectedProduct(p)}
         actions={[
-          { label: "Import CSV", icon: <Upload className="w-4 h-4" />, variant: "outline", onClick: () => setIsImportOpen(true) },
+          ...(isOwner
+            ? [{ label: "Import CSV", icon: <Upload className="w-4 h-4" />, variant: "outline" as const, onClick: () => setIsImportOpen(true) }]
+            : []),
           {
             label: "Export",
             customRender: () => (
@@ -1238,7 +1244,7 @@ export default function InventoryClient({
                 },
               ]
             : []),
-          ...(selectedIds.size > 0
+          ...(isOwner && selectedIds.size > 0
             ? [
                 {
                   label: `Hapus ${selectedIds.size} item`,
@@ -1249,17 +1255,21 @@ export default function InventoryClient({
                 },
               ]
             : []),
-          {
-            label: showAvcoCols ? "Sembunyikan HPP" : "Tampilkan HPP",
-            icon: showAvcoCols ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />,
-            variant: "outline",
-            onClick: () => setShowAvcoCols((v) => !v),
-          },
-          {
-            label: "Tambah Produk", icon: <Plus className="w-4 h-4" />, kind: "primary",
-            onClick: () => { setEditingId("new"); setIsPaket(false); setEditForm({ hitung_stok: true, diskon: 0, stok_minimum: 5, stok_minimum_gudang: null, default_purchase_unit: "", conversion_ratio: 1, id_satuan: 0, harga_jual_besar_manual: false }); setErrorMsg(""); },
-            disabled: editingId !== null,
-          },
+          ...(canViewFinancials
+            ? [{
+                label: showAvcoCols ? "Sembunyikan HPP" : "Tampilkan HPP",
+                icon: showAvcoCols ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />,
+                variant: "outline" as const,
+                onClick: () => setShowAvcoCols((v) => !v),
+              }]
+            : []),
+          ...(isOwner
+            ? [{
+                label: "Tambah Produk", icon: <Plus className="w-4 h-4" />, kind: "primary" as const,
+                onClick: () => { setEditingId("new"); setIsPaket(false); setEditForm({ hitung_stok: true, diskon: 0, stok_minimum: 5, stok_minimum_gudang: null, default_purchase_unit: "", conversion_ratio: 1, id_satuan: 0, harga_jual_besar_manual: false }); setErrorMsg(""); },
+                disabled: editingId !== null,
+              }]
+            : []),
         ]}
         errorBanner={errorMsg && editingId === 'new' ? errorMsg : null}
         selectedKeys={selectedIds}
@@ -2389,6 +2399,7 @@ export default function InventoryClient({
         product={selectedProduct}
         open={selectedProduct !== null}
         onOpenChange={(open) => { if (!open) setSelectedProduct(null); }}
+        isOwner={canViewFinancials}
       />
 
       <ImportCSVModal

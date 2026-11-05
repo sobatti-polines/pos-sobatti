@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { generateArusKas } from "@/lib/laporan-keuangan";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 export async function fetchArusKas(startDate: string, endDate: string) {
   const supabase = await createClient();
@@ -11,7 +11,7 @@ export async function fetchArusKas(startDate: string, endDate: string) {
   if (!user) return { error: "Unauthorized" };
 
   const role = user.user_metadata?.role;
-  if (!isAdminOrOwnerLike(role)) {
+  if (!canViewFinancials(role)) {
     return { error: "Forbidden" };
   }
 

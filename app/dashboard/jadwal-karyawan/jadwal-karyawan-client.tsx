@@ -43,7 +43,7 @@ import {
   type LeaveRequestStatus,
   type ScheduleType,
 } from "./actions";
-import { CONTRACT_ROLE, ROLE_LABELS } from "@/lib/roles";
+import { CONTRACT_ROLE, ROLE_LABELS, normalizeRole } from "@/lib/roles";
 
 export interface EmployeeOption {
   id: number;
@@ -155,12 +155,15 @@ function statusBadge(status: "DRAFT" | "TERBIT" | "BELUM_ADA") {
 }
 
 function roleBadge(level: string) {
+  const normalized = normalizeRole(level);
   const cls =
-    level === "ADMIN"
-      ? "bg-blue-100 text-blue-700"
-      : level === "KASIR"
-        ? "bg-emerald-100 text-emerald-700"
-        : "bg-slate-100 text-slate-700";
+    normalized === "ADMIN_KEUANGAN"
+      ? "bg-teal-100 text-teal-700"
+      : normalized === "ADMIN_OPERASIONAL"
+        ? "bg-blue-100 text-blue-700"
+        : level === "KASIR"
+          ? "bg-emerald-100 text-emerald-700"
+          : "bg-slate-100 text-slate-700";
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{ROLE_LABELS[level] ?? level}</span>;
 }
 

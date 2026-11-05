@@ -3,10 +3,25 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
+import { isOwnerLike } from "@/lib/roles";
+
+async function requireOwner(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return "Unauthorized";
+  const { data: pengguna } = await supabase
+    .from("pengguna")
+    .select("level")
+    .eq("username", user.email?.split("@")[0])
+    .single();
+  if (!isOwnerLike(pengguna?.level)) return "Akses ditolak — hanya OWNER";
+  return null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function saveEventPromo(data: any, isNew: boolean, selectedProducts: number[]) {
   const supabase = await createClient();
+  const authError = await requireOwner(supabase);
+  if (authError) return { error: authError };
 
   const promoData = {
     nama: data.nama,
@@ -75,6 +90,8 @@ export async function saveEventPromo(data: any, isNew: boolean, selectedProducts
 
 export async function deleteEventPromo(id: string) {
   const supabase = await createClient();
+  const authError = await requireOwner(supabase);
+  if (authError) return { error: authError };
 
   // Ambil data lama untuk log
   const { data: existing } = await supabase

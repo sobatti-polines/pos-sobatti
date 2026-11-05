@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { buildDeskripsi, logActivity } from "@/lib/activity-log";
-import { isAdminOrOwnerLike } from "@/lib/roles";
+import { isOwnerLike } from "@/lib/roles";
 
 export type PoCustomStatus =
   | "DRAFT"
@@ -39,7 +39,7 @@ async function requireManagement() {
     .eq("username", user.email?.split("@")[0])
     .single();
 
-  if (!isAdminOrOwnerLike(pengguna?.level)) {
+  if (!isOwnerLike(pengguna?.level)) {
     return { supabase, pengguna: null, error: "Forbidden" };
   }
 

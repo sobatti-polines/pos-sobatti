@@ -5,7 +5,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity-log";
 import type { PendingStockInItem } from "./types";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 async function getAuthUser() {
   const supabase = await createClient();
@@ -24,8 +24,8 @@ async function getAuthUser() {
 
 function requireOwner(pengguna: { level: string } | null): string | null {
   if (!pengguna) return "Unauthorized";
-  if (!isOwnerLike(pengguna.level)) {
-    return "Akses ditolak — hanya OWNER";
+  if (!canViewFinancials(pengguna.level)) {
+    return "Akses ditolak — hanya OWNER/Admin Keuangan";
   }
   return null;
 }

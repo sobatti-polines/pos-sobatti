@@ -13,7 +13,7 @@ import { LogoutButton } from "@/components/logout-button";
 import { AttendanceWidget } from "@/components/attendance-widget";
 import { getSessionUser } from "@/lib/auth";
 import { getTodayAttendance, getMonthlyAttendanceStats } from "@/lib/attendance";
-import { isAttendanceOnlyRole, isOwnerLike } from "@/lib/roles";
+import { canViewFinancials, isAttendanceOnlyRole, isOwnerLike } from "@/lib/roles";
 import { getTodayWIB } from "@/lib/utils";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,6 +90,7 @@ export default async function DashboardPage() {
 
   const role = user?.user_metadata?.role;
   const isOwner = isOwnerLike(role);
+  const canViewFinance = canViewFinancials(role);
   const isKaryawan = isAttendanceOnlyRole(role);
 
   if (isKaryawan) {
@@ -181,7 +182,7 @@ export default async function DashboardPage() {
       {!isOwner && <AttendanceWidget initialData={attendanceData} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
-        {isOwner && (
+        {canViewFinance && (
           <section className="flex flex-col">
             <h3 className="text-sm font-medium text-muted-foreground mb-4 md:mb-6 uppercase tracking-widest">Pendapatan Hari Ini</h3>
             <div className="mb-6 md:mb-8">
@@ -236,7 +237,7 @@ export default async function DashboardPage() {
         <DashboardLowStock initialData={lowStockItems} />
       </div>
 
-      {isOwner && (
+      {canViewFinance && (
         <Suspense fallback={<DashboardFinanceSummarySkeleton />}>
           <DashboardFinanceSection />
         </Suspense>

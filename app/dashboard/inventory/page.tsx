@@ -4,7 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { attachMasterInfo, type MasterInfo } from "@/lib/produk-paket";
 import InventoryClient from "./inventory-client";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials, isOwnerLike } from "@/lib/roles";
 
 interface RawProduct {
   id: number;
@@ -249,6 +249,7 @@ export default async function InventoryPage() {
   const [user, inv] = await Promise.all([getSessionUser(), loadInventory()]);
 
   const isOwner = isOwnerLike(user?.user_metadata?.role);
+  const canViewFinance = canViewFinancials(user?.user_metadata?.role);
 
   return (
     <div className="flex-1 p-4 md:p-8 lg:p-12 w-full flex flex-col gap-4 md:gap-8 mx-auto h-full md:max-h-screen md:overflow-hidden">
@@ -268,6 +269,7 @@ export default async function InventoryPage() {
         lokasiAreas={inv.refs.lokasiAreas}
         merks={inv.refs.merks}
         isOwner={isOwner}
+        canViewFinancials={canViewFinance}
       />
     </div>
   );

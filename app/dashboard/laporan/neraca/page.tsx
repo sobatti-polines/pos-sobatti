@@ -1,11 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { generateNeraca } from "@/lib/laporan-keuangan";
 import { getStoreSettings } from "@/lib/store-settings";
+import { canViewFinancials } from "@/lib/roles";
 import { format } from "date-fns";
+import { redirect } from "next/navigation";
 import NeracaClient from "./neraca-client";
 
 export default async function NeracaPage() {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/");
+  if (!canViewFinancials(user.user_metadata?.role)) redirect("/dashboard");
+
   const today = format(new Date(), "yyyy-MM-dd");
 
   let initialData = null;
