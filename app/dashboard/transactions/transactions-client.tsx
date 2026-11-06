@@ -13,7 +13,8 @@ import { voidTransaction, getTransactionDetails, updatePaymentMethod } from "./a
 import { exportToCSV, exportToPDF, exportToExcel } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { createClient } from "@/lib/supabase/client";
-import { isOwnerLike } from "@/lib/roles";
+import { formatQtySatuan } from "@/lib/format-qty-satuan";
+import { canViewFinancials, isOwnerLike } from "@/lib/roles";
 
 function formatIDR(n: number) {
   return new Intl.NumberFormat("id-ID", {
@@ -55,7 +56,23 @@ interface TransactionDetail {
   satuan_jual: string | null;
   harga_jual: number;
   jumlah: number;
-  produk: { nama_produk: string } | null;
+  produk: {
+    nama_produk: string;
+    satuan?: { nama?: string } | null;
+  } | null;
+}
+
+function itemQtyLabel(item: {
+  qty: number;
+  qty_satuan?: number | null;
+  satuan_jual?: string | null;
+  produk?: { satuan?: { nama?: string } | null } | null;
+}) {
+  return formatQtySatuan(
+    item.qty_satuan ?? item.qty,
+    item.satuan_jual,
+    item.produk?.satuan?.nama
+  );
 }
 
 export default function TransactionsClient({
@@ -105,6 +122,9 @@ export default function TransactionsClient({
   };
 
   const isOwnerOrAdmin = isOwnerLike(role);
+  // Agregat omset hanya untuk Owner/Dev/Admin Keuangan — Admin Operasional boleh
+  // lihat nominal per nota, bukan total penjualan terfilter.
+  const canViewOmset = canViewFinancials(role);
 
   const handleOpenVoid = async (e: React.MouseEvent, t: Transaction) => {
     e.stopPropagation();
@@ -233,7 +253,7 @@ export default function TransactionsClient({
         const chunk = txIds.slice(i, i + 200);
         const { data, error } = await supabase
           .from("detail_transaksi_keluar")
-          .select("id_transaksi, qty, qty_satuan, satuan_jual, harga_jual, jumlah, produk(nama_produk)")
+          .select("id_transaksi, qty, qty_satuan, satuan_jual, harga_jual, jumlah, produk(nama_produk, satuan:id_satuan(nama))")
           .in("id_transaksi", chunk);
           
         if (data && !error) {
@@ -274,7 +294,7 @@ export default function TransactionsClient({
              ...baseInfo,
              item.produk?.nama_produk || "-",
              formatIDR(item.harga_jual),
-             `${item.qty_satuan ?? item.qty} ${item.satuan_jual ?? ""}`.trim(),
+             itemQtyLabel(item),
              formatIDR(item.jumlah),
              idx === items.length - 1 ? formatIDR(t.total) : ""
            ]);
@@ -309,7 +329,7 @@ export default function TransactionsClient({
              ...baseInfo,
              item.produk?.nama_produk || "-",
              formatIDR(item.harga_jual),
-             `${item.qty_satuan ?? item.qty} ${item.satuan_jual ?? ""}`.trim(),
+             itemQtyLabel(item),
              formatIDR(item.jumlah),
              idx === items.length - 1 ? formatIDR(t.total) : ""
            ]);
@@ -354,7 +374,7 @@ export default function TransactionsClient({
              idx === 0 ? txName : "",
              item.produk?.nama_produk || "-",
              formatIDR(item.harga_jual),
-             `${item.qty_satuan ?? item.qty} ${item.satuan_jual ?? ""}`.trim(),
+             itemQtyLabel(item),
              formatIDR(item.jumlah),
              idx === items.length - 1 ? formatIDR(t.total) : ""
            ]);
@@ -485,21 +505,25 @@ export default function TransactionsClient({
           },
         ]}
         topContent={
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-2">
-            <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
-              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Total Penjualan</p>
-              <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{formatIDR(totalSales)}</p>
-            </div>
+          <div className={`grid grid-cols-1 gap-4 pb-2 ${canViewOmset ? "md:grid-cols-3" : "md:grid-cols-1"}`}>
+            {canViewOmset && (
+              <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
+                <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Total Penjualan</p>
+                <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{formatIDR(totalSales)}</p>
+              </div>
+            )}
             <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
               <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Jumlah Transaksi</p>
               <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{validTransactions.length}</p>
             </div>
-            <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
-              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Rata-rata Transaksi</p>
-              <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">
-                {validTransactions.length > 0 ? formatIDR(totalSales / validTransactions.length) : formatIDR(0)}
-              </p>
-            </div>
+            {canViewOmset && (
+              <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
+                <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Rata-rata Transaksi</p>
+                <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">
+                  {validTransactions.length > 0 ? formatIDR(totalSales / validTransactions.length) : formatIDR(0)}
+                </p>
+              </div>
+            )}
           </div>
         }
         emptyState={{
@@ -569,7 +593,7 @@ export default function TransactionsClient({
                             <span>{formatIDR(item.jumlah ?? 0)}</span>
                           </div>
                           <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>{item.qty_satuan ?? item.qty} {item.satuan_jual ?? ""} x {formatIDR(item.harga_jual ?? 0)}</span>
+                            <span>{itemQtyLabel(item)} x {formatIDR(item.harga_jual ?? 0)}</span>
                           </div>
                         </div>
                       ))
@@ -701,7 +725,7 @@ export default function TransactionsClient({
                     voidModal.items.map((item, idx) => (
                       <div key={idx} className="flex justify-between text-sm p-2 bg-muted/20 rounded-md">
                         <span className="truncate flex-1 pr-4">{item.produk?.nama_produk}</span>
-                        <span className="text-muted-foreground tabular-nums">{item.qty_satuan ?? item.qty} {item.satuan_jual ?? ""} x {formatIDR(item.harga_jual)}</span>
+                        <span className="text-muted-foreground tabular-nums">{itemQtyLabel(item)} x {formatIDR(item.harga_jual)}</span>
                       </div>
                     ))
                   )}

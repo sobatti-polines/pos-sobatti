@@ -151,7 +151,7 @@ export async function getTransactionDetails(id: number) {
       satuan_jual,
       harga_jual,
       jumlah,
-      produk(nama_produk)
+      produk(nama_produk, satuan:id_satuan(nama))
     `)
     .eq("id_transaksi", id);
     

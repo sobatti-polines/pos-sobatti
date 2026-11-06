@@ -1,9 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { canViewFinancials } from "@/lib/roles";
 import ReturHistoryClient from "./history-client";
 
 export default async function ReturHistoryPage() {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const canViewNilai = canViewFinancials(user?.user_metadata?.role);
 
   const [returData, supplierRes] = await Promise.all([
     fetchAllRows(supabase, (db, from, to) =>
@@ -19,7 +24,7 @@ export default async function ReturHistoryPage() {
           supplier(id, nama_supplier),
           pengguna(id, nama, username),
           barang_masuk(id, no_surat, produk(nama_produk)),
-          detail_retur_pembelian(id, qty_retur, harga_pokok)
+          detail_retur_pembelian(id, qty_retur)
         `)
         .order("tgl_retur", { ascending: false })
         .order("created_at", { ascending: false })
@@ -35,7 +40,8 @@ export default async function ReturHistoryPage() {
       id: r.id,
       no_retur: r.no_retur,
       tgl_retur: r.tgl_retur,
-      total_nilai: Number(r.total_nilai ?? 0),
+      // Admin Operasional: nilai disembunyikan di UI (keputusan client: tampilan saja).
+      total_nilai: canViewNilai ? Number(r.total_nilai ?? 0) : 0,
       keterangan: r.keterangan,
       created_at: r.created_at,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,7 +65,11 @@ export default async function ReturHistoryPage() {
         </p>
       </header>
 
-      <ReturHistoryClient history={history} suppliers={supplierRes.data ?? []} />
+      <ReturHistoryClient
+        history={history}
+        suppliers={supplierRes.data ?? []}
+        canViewNilai={canViewNilai}
+      />
     </div>
   );
 }

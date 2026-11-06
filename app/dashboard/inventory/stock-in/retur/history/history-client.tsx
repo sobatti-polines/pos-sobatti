@@ -66,9 +66,11 @@ function formatIDR(n: number) {
 export default function ReturHistoryClient({
   history,
   suppliers,
+  canViewNilai = false,
 }: {
   history: ReturHistoryRecord[];
   suppliers: Supplier[];
+  canViewNilai?: boolean;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -127,32 +129,41 @@ export default function ReturHistoryClient({
   };
 
   const handleExportCSV = async () => {
-    const headers = ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "No. Faktur", "Jumlah Item", "Total Nilai", "Operator", "Keterangan"];
-    const rows = filteredData.map((h) => [
-      h.no_retur,
-      formatDate(h.tgl_retur),
-      h.supplier?.nama_supplier || "Umum",
-      h.barang_masuk?.produk?.nama_produk || "Produk dihapus",
-      h.barang_masuk?.no_surat || "",
-      h.jumlah_item,
-      h.total_nilai,
-      h.pengguna?.nama || h.pengguna?.username || "-",
-      h.keterangan || "",
-    ]);
+    const headers = canViewNilai
+      ? ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "No. Faktur", "Jumlah Item", "Total Nilai", "Operator", "Keterangan"]
+      : ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "No. Faktur", "Jumlah Item", "Operator", "Keterangan"];
+    const rows = filteredData.map((h) => {
+      const base = [
+        h.no_retur,
+        formatDate(h.tgl_retur),
+        h.supplier?.nama_supplier || "Umum",
+        h.barang_masuk?.produk?.nama_produk || "Produk dihapus",
+        h.barang_masuk?.no_surat || "",
+        h.jumlah_item,
+      ];
+      return canViewNilai
+        ? [...base, h.total_nilai, h.pengguna?.nama || h.pengguna?.username || "-", h.keterangan || ""]
+        : [...base, h.pengguna?.nama || h.pengguna?.username || "-", h.keterangan || ""];
+    });
     await exportToCSV(`Riwayat_Retur_${new Date().toISOString().split("T")[0]}`, headers, rows);
   };
 
   const handleExportPDF = async () => {
-    const headers = ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "Jumlah Item", "Total Nilai", "Operator"];
-    const rows = filteredData.map((h) => [
-      h.no_retur,
-      formatDate(h.tgl_retur),
-      h.supplier?.nama_supplier || "Umum",
-      h.barang_masuk?.produk?.nama_produk || "Produk dihapus",
-      String(h.jumlah_item),
-      formatIDR(h.total_nilai),
-      h.pengguna?.nama || h.pengguna?.username || "-",
-    ]);
+    const headers = canViewNilai
+      ? ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "Jumlah Item", "Total Nilai", "Operator"]
+      : ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "Jumlah Item", "Operator"];
+    const rows = filteredData.map((h) => {
+      const base = [
+        h.no_retur,
+        formatDate(h.tgl_retur),
+        h.supplier?.nama_supplier || "Umum",
+        h.barang_masuk?.produk?.nama_produk || "Produk dihapus",
+        String(h.jumlah_item),
+      ];
+      return canViewNilai
+        ? [...base, formatIDR(h.total_nilai), h.pengguna?.nama || h.pengguna?.username || "-"]
+        : [...base, h.pengguna?.nama || h.pengguna?.username || "-"];
+    });
     await exportToPDF(`Riwayat_Retur_${new Date().toISOString().split("T")[0]}`, "Riwayat Retur Pembelian", headers, rows);
   };
 
@@ -224,18 +235,20 @@ export default function ReturHistoryClient({
       className: "text-center",
       render: (h) => <span className="tabular-nums">{h.jumlah_item}</span>,
     },
-    {
-      key: "total_nilai",
-      header: "Total Nilai",
-      sortable: true,
-      className: "pr-6",
-      headerClassName: "w-[150px] text-right pr-6",
-      render: (h) => (
-        <span className="text-right tabular-nums font-medium">
-          {formatIDR(h.total_nilai)}
-        </span>
-      ),
-    },
+    ...(canViewNilai
+      ? [{
+          key: "total_nilai" as const,
+          header: "Total Nilai",
+          sortable: true,
+          className: "pr-6",
+          headerClassName: "w-[150px] text-right pr-6",
+          render: (h: ReturHistoryRecord) => (
+            <span className="text-right tabular-nums font-medium">
+              {formatIDR(h.total_nilai)}
+            </span>
+          ),
+        }]
+      : []),
     {
       key: "operator",
       header: "Operator",
@@ -299,15 +312,17 @@ export default function ReturHistoryClient({
         },
       ]}
       topContent={
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className={`grid grid-cols-1 gap-4 ${canViewNilai ? "md:grid-cols-3" : ""}`}>
           <div className="bg-muted/30 rounded-xl p-4 border border-border/50">
             <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Jumlah Retur</p>
             <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{filteredData.length}</p>
           </div>
-          <div className="bg-muted/30 rounded-xl p-4 border border-border/50 col-span-1 md:col-span-2">
-            <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Total Nilai Retur</p>
-            <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{formatIDR(totalNilai)}</p>
-          </div>
+          {canViewNilai && (
+            <div className="bg-muted/30 rounded-xl p-4 border border-border/50 col-span-1 md:col-span-2">
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-widest mb-1">Total Nilai Retur</p>
+              <p className="text-2xl font-light tracking-tight text-foreground tabular-nums">{formatIDR(totalNilai)}</p>
+            </div>
+          )}
         </div>
       }
       emptyState={{

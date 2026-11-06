@@ -286,20 +286,16 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                             <NavLinkPending />
                           </Link>
                         )}
-                        {isFinancial && (
-                          <>
-                            <Link href="/dashboard/inventory/stock-in/retur" className={subLinkClass("/dashboard/inventory/stock-in/retur")}>
-                              <RotateCcw className="w-4 h-4" />
-                              <span>Retur Barang</span>
-                              <NavLinkPending />
-                            </Link>
-                            <Link href="/dashboard/inventory/stock-in/retur/history" className={subLinkClass("/dashboard/inventory/stock-in/retur/history")}>
-                              <Receipt className="w-4 h-4" />
-                              <span>Riwayat Retur</span>
-                              <NavLinkPending />
-                            </Link>
-                          </>
-                        )}
+                        <Link href="/dashboard/inventory/stock-in/retur" className={subLinkClass("/dashboard/inventory/stock-in/retur")}>
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Retur Barang</span>
+                          <NavLinkPending />
+                        </Link>
+                        <Link href="/dashboard/inventory/stock-in/retur/history" className={subLinkClass("/dashboard/inventory/stock-in/retur/history")}>
+                          <Receipt className="w-4 h-4" />
+                          <span>Riwayat Retur</span>
+                          <NavLinkPending />
+                        </Link>
                         {isOwner && (
                           <>
                             <Link href="/dashboard/inventory/stock-opname" className={subLinkClass("/dashboard/inventory/stock-opname")}>

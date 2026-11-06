@@ -13,6 +13,8 @@ const ADMIN_OPERASIONAL_ALLOWED = [
   "/dashboard/inventory",
   "/dashboard/inventory/stock-in",
   "/dashboard/inventory/stock-in/history",
+  "/dashboard/inventory/stock-in/retur",
+  "/dashboard/inventory/stock-in/retur/history",
   "/dashboard/reports",
   "/dashboard/settings",
   "/dashboard/support",

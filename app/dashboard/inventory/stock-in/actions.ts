@@ -248,10 +248,6 @@ export async function getBarangMasukForRetur(
 
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
-  // Data retur memuat harga pokok → hanya role yang boleh lihat modal.
-  if (!canViewFinancials(pengguna!.level)) {
-    return { error: "Akses ditolak — retur hanya untuk Admin Keuangan/OWNER" };
-  }
 
   const parsed = getBarangMasukSchema.safeParse(data);
   if (!parsed.success) {
@@ -259,6 +255,7 @@ export async function getBarangMasukForRetur(
     return { error: messages.join(". ") };
   }
 
+  const canSeeCost = canViewFinancials(pengguna!.level);
   const { data: bm, error } = await supabase
     .from("barang_masuk")
     .select(`
@@ -305,7 +302,7 @@ export async function getBarangMasukForRetur(
       supplied_qty: bm.supplied_qty,
       applied_conversion_ratio: bm.applied_conversion_ratio,
       base_qty_added: bm.base_qty_added,
-      total_cost: bm.total_cost,
+      total_cost: canSeeCost ? bm.total_cost : null,
       id_supplier: bm.id_supplier,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       supplier: Array.isArray(bm.supplier) ? bm.supplier[0] ?? null : (bm.supplier as any) ?? null,
@@ -323,10 +320,6 @@ export async function createReturPembelian(
 
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
-  // Retur supplier mengubah stok gudang + AVCO → hanya role yang boleh lihat modal.
-  if (!canViewFinancials(pengguna!.level)) {
-    return { error: "Akses ditolak — retur hanya untuk Admin Keuangan/OWNER" };
-  }
 
   const parsed = createReturSchema.safeParse(data);
   if (!parsed.success) {

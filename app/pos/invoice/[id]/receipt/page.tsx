@@ -1,6 +1,7 @@
 import { AutoPrint } from "../../../auto-print";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { formatQtySatuan } from "@/lib/format-qty-satuan";
 import { terbilang } from "@/lib/terbilang";
 
 function formatIDR(n: number) {
@@ -64,7 +65,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
     .from("detail_transaksi_keluar")
     .select(`
       *,
-      produk:id_produk ( nama_produk )
+      produk:id_produk ( nama_produk, satuan:id_satuan(nama) )
     `)
     .eq("id_transaksi", id);
 
@@ -108,14 +109,18 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         {/* Items */}
         <div className="mb-2">
           {items.map((item, i: number) => {
-            const displayQty = item.qty_satuan ?? item.qty;
-            const displayUnit = item.satuan_jual ?? "";
+            const qtyLabel = formatQtySatuan(
+              item.qty_satuan ?? item.qty,
+              item.satuan_jual,
+              item.produk?.satuan?.nama,
+              { compact: true }
+            );
             return (
               <div key={i} className="mb-1">
                 <div className="uppercase">{item.produk?.nama_produk}</div>
-                <div className="flex justify-between pl-2">
-                  <span>{displayQty}{displayUnit ? ` ${displayUnit}` : ""} x {formatIDR(item.harga_jual)}</span>
-                  <span>{formatIDR(item.jumlah)}</span>
+                <div className="flex justify-between pl-2 gap-1">
+                  <span className="min-w-0">{qtyLabel} x {formatIDR(item.harga_jual)}</span>
+                  <span className="shrink-0">{formatIDR(item.jumlah)}</span>
                 </div>
               </div>
             );

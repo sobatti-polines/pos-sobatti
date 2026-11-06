@@ -2,6 +2,7 @@ import { AutoPrint } from "../../auto-print";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PrintButton } from "./print-button";
+import { formatQtySatuan } from "@/lib/format-qty-satuan";
 import { terbilangRupiah } from "@/lib/terbilang";
 import Link from "next/link";
 import { ArrowLeft, Receipt } from "lucide-react";
@@ -214,8 +215,11 @@ export default async function InvoicePage({
             </thead>
             <tbody>
               {items.map((item: { produk?: { nama_produk?: string, satuan?: { nama?: string } }, type_harga_jual?: string, harga_jual: number, qty: number, qty_satuan?: number, satuan_jual?: string, jumlah: number }, i: number) => {
-                const displayQty = item.qty_satuan ?? item.qty;
-                const displayUnit = item.satuan_jual ?? item.produk?.satuan?.nama ?? "";
+                const qtyLabel = formatQtySatuan(
+                  item.qty_satuan ?? item.qty,
+                  item.satuan_jual,
+                  item.produk?.satuan?.nama
+                );
                 return (
                   <tr key={i} className="border-b border-[#e3e8ee]">
                     <td className="py-4">
@@ -223,7 +227,7 @@ export default async function InvoicePage({
                       <p className="text-[13px] font-light text-[#64748d] mt-1">{item.type_harga_jual}</p>
                     </td>
                     <td className="py-4 text-[14px] font-light tabular-nums tracking-[-0.42px] text-right text-[#64748d]">{formatIDR(item.harga_jual)}</td>
-                    <td className="py-4 text-[14px] font-light tabular-nums tracking-[-0.42px] text-center text-[#0d253d]">{displayQty} {displayUnit}</td>
+                    <td className="py-4 text-[14px] font-light tabular-nums tracking-[-0.42px] text-center text-[#0d253d]">{qtyLabel}</td>
                     <td className="py-4 text-[14px] font-light tabular-nums tracking-[-0.42px] text-right text-[#0d253d]">{formatIDR(item.jumlah)}</td>
                   </tr>
                 );
