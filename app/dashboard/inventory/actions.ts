@@ -441,19 +441,28 @@ export async function forceDeleteProduct(id: number) {
     .eq("id", id)
     .single();
 
-  // 1. Cek: apakah ada riwayat penjualan?
-  const { data: sales } = await supabase
+  // 1. Cek penjualan aktif (abaikan transaksi yang sudah dibatalkan)
+  const { data: salesDetails } = await supabase
     .from("detail_transaksi_keluar")
-    .select("id")
-    .eq("id_produk", id)
-    .limit(1);
-  if (sales && sales.length > 0) {
-    return { error: "Produk sudah memiliki riwayat penjualan. Hapus paksa dibatalkan karena akan merusak laporan kasir." };
+    .select("id, id_transaksi")
+    .eq("id_produk", id);
+
+  const salesTrxIds = [...new Set((salesDetails ?? []).map((d) => d.id_transaksi).filter(Boolean))];
+  if (salesTrxIds.length > 0) {
+    const { data: salesTrx } = await supabase
+      .from("transaksi_keluar")
+      .select("id, status")
+      .in("id", salesTrxIds);
+
+    const hasActiveSales = (salesTrx ?? []).some((t) => t.status !== "dibatalkan");
+    if (hasActiveSales) {
+      return { error: "Produk sudah memiliki riwayat penjualan. Hapus paksa dibatalkan karena akan merusak laporan kasir." };
+    }
   }
 
   // 2. Cek: apakah ada riwayat retur?
   const { data: returs } = await supabase
-    .from("retur_pembelian_detail")
+    .from("detail_retur_pembelian")
     .select("id")
     .eq("id_produk", id)
     .limit(1);
@@ -472,13 +481,17 @@ export async function forceDeleteProduct(id: number) {
   }
 
   // 4. Hapus secara berurutan
+  // Detail di transaksi dibatalkan harus dibersihkan dulu agar FK tidak menahan produk.
+  if ((salesDetails ?? []).length > 0) {
+    await supabaseAdmin.from("detail_transaksi_keluar").delete().eq("id_produk", id);
+  }
   await supabaseAdmin.from("event_promo_produk").delete().eq("id_produk", id);
-  await supabaseAdmin.from("stok_opname_sesi_detail").delete().eq("id_produk", id);
   await supabaseAdmin.from("stok_opname").delete().eq("id_produk", id);
   await supabaseAdmin.from("barang_masuk").delete().eq("id_produk", id);
   await supabaseAdmin.from("riwayat_avco").delete().eq("id_produk", id);
+  await supabaseAdmin.from("po_custom").delete().eq("id_produk", id);
 
-  // 5. Hapus produk
+  // 5. Hapus produk (riwayat_harga_produk cascade)
   const { error } = await supabaseAdmin.from("produk").delete().eq("id", id);
   if (error) {
     console.error("Failed to force delete product:", error);
