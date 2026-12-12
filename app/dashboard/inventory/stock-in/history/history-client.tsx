@@ -7,6 +7,7 @@ import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -377,60 +378,64 @@ export default function StockInHistoryClient({
         return (
           <div className="flex justify-end gap-1">
             {isOwner && (
-              <Button
-                asChild
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
-              >
-                <a
-                  href={`/dashboard/inventory/stock-in/print/${h.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Cetak Dokumen"
-                  title="Cetak Dokumen"
-                >
-                  <Printer className="h-4 w-4" />
-                </a>
-              </Button>
-            )}
-            {!isVoided(h) && (
-              <>
+              <Tooltip label="Cetak dokumen barang masuk">
                 <Button
                   asChild
                   variant="ghost"
                   size="icon"
+                  aria-label="Cetak Dokumen"
                   className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
                 >
                   <a
-                    href={`/dashboard/inventory/stock-in?reorder=${h.id}`}
-                    aria-label="Buat Ulang (Ulangi Pembelian)"
-                    title="Buat Ulang (Ulangi Pembelian ini)"
+                    href={`/dashboard/inventory/stock-in/print/${h.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    <Repeat className="h-4 w-4" />
+                    <Printer className="h-4 w-4" />
                   </a>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Edit"
-                  className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
-                  disabled={isPending}
-                  onClick={() => handleOpenEdit(h)}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                {canVoid && (
+              </Tooltip>
+            )}
+            {!isVoided(h) && (
+              <>
+                <Tooltip label="Buat ulang: ulangi pembelian ini">
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Buat Ulang (Ulangi Pembelian)"
+                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
+                  >
+                    <a href={`/dashboard/inventory/stock-in?reorder=${h.id}`}>
+                      <Repeat className="h-4 w-4" />
+                    </a>
+                  </Button>
+                </Tooltip>
+                <Tooltip label="Edit data barang masuk">
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Batalkan"
-                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    aria-label="Edit"
+                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
                     disabled={isPending}
-                    onClick={() => handleOpenVoid(h)}
+                    onClick={() => handleOpenEdit(h)}
                   >
-                    <Ban className="h-4 w-4" />
+                    <Pencil className="h-4 w-4" />
                   </Button>
+                </Tooltip>
+                {canVoid && (
+                  <Tooltip label="Batalkan barang masuk">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Batalkan"
+                      className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      disabled={isPending}
+                      onClick={() => handleOpenVoid(h)}
+                    >
+                      <Ban className="h-4 w-4" />
+                    </Button>
+                  </Tooltip>
                 )}
               </>
             )}

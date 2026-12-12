@@ -12,7 +12,6 @@ export interface ManualAttendanceInput {
   id_pengguna: number;
   status: AttendanceStatus;
   jam_masuk: string | null;
-  jam_pulang: string | null;
   telat_menit: number;
   catatan_manual: string | null;
 }
@@ -52,18 +51,12 @@ export async function saveManualAttendance(rows: ManualAttendanceInput[]) {
 
     const note = String(row.catatan_manual ?? "").trim().slice(0, 500) || null;
     if (row.status === "TIDAK_HADIR") {
-      normalized.push({ ...row, jam_masuk: null, jam_pulang: null, telat_menit: 0, catatan_manual: note });
+      normalized.push({ ...row, jam_masuk: null, telat_menit: 0, catatan_manual: note });
       continue;
     }
 
     if (!row.jam_masuk || !TIME_PATTERN.test(row.jam_masuk)) {
       return { error: "Jam masuk wajib diisi dengan format yang valid" };
-    }
-    if (row.jam_pulang && !TIME_PATTERN.test(row.jam_pulang)) {
-      return { error: "Jam pulang tidak valid" };
-    }
-    if (row.jam_pulang && row.jam_pulang < row.jam_masuk) {
-      return { error: "Jam pulang tidak boleh lebih awal dari jam masuk" };
     }
     if (row.status === "TELAT" && (!Number.isInteger(row.telat_menit) || row.telat_menit < 1)) {
       return { error: "Menit terlambat minimal 1 menit" };
@@ -71,7 +64,6 @@ export async function saveManualAttendance(rows: ManualAttendanceInput[]) {
 
     normalized.push({
       ...row,
-      jam_pulang: row.jam_pulang || null,
       telat_menit: row.status === "TELAT" ? row.telat_menit : 0,
       catatan_manual: note,
     });
@@ -81,11 +73,12 @@ export async function saveManualAttendance(rows: ManualAttendanceInput[]) {
   const employeeIds = normalized.map((row) => row.id_pengguna);
   const { data: oldRows } = await supabaseAdmin
     .from("absensi")
-    .select("id_pengguna, status, jam_masuk, jam_pulang, telat_menit, sumber, catatan_manual")
+    .select("id_pengguna, status, jam_masuk, telat_menit, sumber, catatan_manual")
     .eq("tanggal", today)
     .in("id_pengguna", employeeIds);
 
-  const payload = normalized.map((row) => ({ ...row, sumber: "MANUAL" }));
+  // Hanya absen masuk yang dicatat; jam pulang selalu null.
+  const payload = normalized.map((row) => ({ ...row, jam_pulang: null, sumber: "MANUAL" }));
   const { data, error } = await supabaseAdmin.rpc("save_manual_attendance", {
     p_actor_id: actor.id,
     p_rows: payload,

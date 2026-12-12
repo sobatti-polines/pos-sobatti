@@ -23,6 +23,7 @@ import {
   Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   createSesiOpname,
   saveOpnameDraft,
@@ -833,15 +834,19 @@ function Step2({
                     />
                   </td>
                   <td className="px-2 py-2 text-center align-top pt-4">
-                    <button
-                      type="button"
-                      onClick={() => removeItem(idx)}
-                      disabled={items.length <= 1}
-                      className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Hapus baris"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <Tooltip label={items.length <= 1 ? "Minimal 1 baris harus ada" : "Hapus baris ini"}>
+                      <span className="inline-flex">
+                        <button
+                          type="button"
+                          aria-label="Hapus baris"
+                          onClick={() => removeItem(idx)}
+                          disabled={items.length <= 1}
+                          className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </span>
+                    </Tooltip>
                   </td>
                 </tr>
               );

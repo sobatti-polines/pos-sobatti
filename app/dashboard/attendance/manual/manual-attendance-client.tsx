@@ -23,7 +23,6 @@ export interface ManualAttendanceRow {
   sumber: "QR" | "MANUAL" | null;
   status: AttendanceStatus | "";
   jam_masuk: string;
-  jam_pulang: string;
   telat_menit: string;
   catatan_manual: string;
 }
@@ -41,7 +40,6 @@ function formatDate(date: string) {
 function sameAttendance(a: ManualAttendanceRow, b: ManualAttendanceRow) {
   return a.status === b.status
     && a.jam_masuk === b.jam_masuk
-    && a.jam_pulang === b.jam_pulang
     && a.telat_menit === b.telat_menit
     && a.catatan_manual === b.catatan_manual;
 }
@@ -96,7 +94,7 @@ export default function ManualAttendanceClient({
   const handleStatusChange = (row: ManualAttendanceRow, value: string) => {
     const status = value as AttendanceStatus | "";
     if (status === "TIDAK_HADIR") {
-      updateRow(row.id_pengguna, { status, jam_masuk: "", jam_pulang: "", telat_menit: "0" });
+      updateRow(row.id_pengguna, { status, jam_masuk: "", telat_menit: "0" });
       return;
     }
     updateRow(row.id_pengguna, {
@@ -122,15 +120,10 @@ export default function ManualAttendanceClient({
         setError(`Menit terlambat ${name} minimal 1 menit.`);
         return;
       }
-      if (row.jam_pulang && row.jam_masuk && row.jam_pulang < row.jam_masuk) {
-        setError(`Jam pulang ${name} tidak boleh lebih awal dari jam masuk.`);
-        return;
-      }
       payload.push({
         id_pengguna: row.id_pengguna,
         status: row.status,
         jam_masuk: row.status === "TIDAK_HADIR" ? null : row.jam_masuk,
-        jam_pulang: row.status === "TIDAK_HADIR" ? null : row.jam_pulang || null,
         telat_menit: row.status === "TELAT" ? lateMinutes : 0,
         catatan_manual: row.catatan_manual.trim() || null,
       });
@@ -241,23 +234,6 @@ export default function ManualAttendanceClient({
           type="time"
           value={row.jam_masuk}
           onChange={(event) => updateRow(row.id_pengguna, { jam_masuk: event.target.value })}
-          disabled={isPending || !row.status || row.status === "TIDAK_HADIR"}
-          className="h-9 min-w-[118px] tabular-nums"
-        />
-      ),
-    },
-    {
-      key: "jam_pulang",
-      header: "Jam Pulang",
-      headerClassName: "min-w-[130px]",
-      render: (row) => row.sumber === "QR" ? (
-        <span className="text-sm tabular-nums text-muted-foreground">{row.jam_pulang || "--:--"}</span>
-      ) : (
-        <Input
-          aria-label={`Jam pulang ${row.pengguna.nama || row.pengguna.username}`}
-          type="time"
-          value={row.jam_pulang}
-          onChange={(event) => updateRow(row.id_pengguna, { jam_pulang: event.target.value })}
           disabled={isPending || !row.status || row.status === "TIDAK_HADIR"}
           className="h-9 min-w-[118px] tabular-nums"
         />

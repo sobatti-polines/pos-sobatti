@@ -15,6 +15,7 @@ import {
   Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { exportToCSV, yieldToPaint } from "@/lib/export-utils";
@@ -305,6 +306,7 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {m.sumber === "topup" && (
                           <div className="inline-flex items-center gap-1">
+                            <Tooltip label="Edit penambahan saldo">
                             <Button
                               variant="ghost"
                               size="icon"
@@ -315,6 +317,8 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
                             >
                               <Pencil className="w-4 h-4" />
                             </Button>
+                            </Tooltip>
+                            <Tooltip label="Hapus penambahan saldo">
                             <Button
                               variant="ghost"
                               size="icon"
@@ -325,6 +329,7 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
+                            </Tooltip>
                           </div>
                         )}
                       </td>

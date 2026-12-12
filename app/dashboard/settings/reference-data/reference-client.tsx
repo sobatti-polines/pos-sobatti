@@ -5,6 +5,7 @@ import { Plus, Trash2, Database, Check, Loader2, Edit2, X, Upload } from "lucide
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type DeleteModalConfig } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { TableCell } from "@/components/ui/table";
 import { createReferenceData, updateReferenceData, deleteReferenceData, importReferenceData } from "./actions";
@@ -210,14 +211,18 @@ export function ReferenceClient({
       key: "actions", header: "", className: "pr-6", headerClassName: "text-right pr-6 w-32",
       render: (item) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon" aria-label="Edit data" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground"
-            onClick={() => { setEditingId(item.id); setEditForm({ nama: item.nama, kode: item.kode }); setErrorMsg(""); }}
-          >
-            <Edit2 className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="Hapus data" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => setDeleteTarget(item)}>
-            <Trash2 className="w-4 h-4" />
-          </Button>
+          <Tooltip label="Edit data">
+            <Button variant="ghost" size="icon" aria-label="Edit data" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground"
+              onClick={() => { setEditingId(item.id); setEditForm({ nama: item.nama, kode: item.kode }); setErrorMsg(""); }}
+            >
+              <Edit2 className="h-4 w-4" />
+            </Button>
+          </Tooltip>
+          <Tooltip label="Hapus data">
+            <Button variant="ghost" size="icon" aria-label="Hapus data" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => setDeleteTarget(item)}>
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </Tooltip>
         </div>
       ),
     },
@@ -297,12 +302,16 @@ export function ReferenceClient({
               </TableCell>
               <TableCell className="pr-6 align-middle py-4 text-right">
                 <div className="flex justify-end gap-1">
-                  <Button variant="ghost" size="icon" aria-label="Batal Edit" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" onClick={handleCancelInline} disabled={isPending}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon" aria-label="Simpan Edit" className="h-11 w-11 md:h-8 md:w-8 text-primary hover:text-primary hover:bg-primary/10" onClick={handleSaveInline} disabled={isPending}>
-                    {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  </Button>
+                  <Tooltip label="Batal edit">
+                    <Button variant="ghost" size="icon" aria-label="Batal Edit" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" onClick={handleCancelInline} disabled={isPending}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip label="Simpan perubahan">
+                    <Button variant="ghost" size="icon" aria-label="Simpan Edit" className="h-11 w-11 md:h-8 md:w-8 text-primary hover:text-primary hover:bg-primary/10" onClick={handleSaveInline} disabled={isPending}>
+                      {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    </Button>
+                  </Tooltip>
                 </div>
               </TableCell>
             </>

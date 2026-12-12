@@ -17,7 +17,6 @@ interface AttendanceRecord {
   id_pengguna: number;
   status: string;
   jam_masuk: string | null;
-  jam_pulang: string | null;
   telat_menit: number | null;
   sumber: "QR" | "MANUAL";
   catatan_manual: string | null;
@@ -64,7 +63,7 @@ export default async function ManualAttendancePage() {
           .in("id", employeeIds),
         supabase
           .from("absensi")
-          .select("id, id_pengguna, status, jam_masuk, jam_pulang, telat_menit, sumber, catatan_manual")
+          .select("id, id_pengguna, status, jam_masuk, telat_menit, sumber, catatan_manual")
           .eq("tanggal", today)
           .in("id_pengguna", employeeIds),
       ])
@@ -96,7 +95,6 @@ export default async function ManualAttendancePage() {
         sumber: attendance?.sumber ?? null,
         status: normalizeAttendanceStatus(attendance?.status),
         jam_masuk: formatAttendanceTime(attendance?.jam_masuk).replace("--:--", ""),
-        jam_pulang: formatAttendanceTime(attendance?.jam_pulang).replace("--:--", ""),
         telat_menit: String(attendance?.telat_menit ?? 0),
         catatan_manual: attendance?.catatan_manual ?? "",
       } satisfies ManualAttendanceRow;

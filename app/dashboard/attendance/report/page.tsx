@@ -50,10 +50,10 @@ export default async function AdminAttendanceReportPage() {
       <header className="shrink-0 flex justify-between items-end">
         <div>
           <h1 className="text-4xl font-light tracking-tighter text-foreground">
-            Laporan Absensi Pegawai
+            Laporan Absensi Keberangkatan
           </h1>
           <p className="text-muted-foreground mt-2">
-            Pantau kehadiran, ketepatan waktu, dan produktivitas seluruh tim
+            Pantau kehadiran dan ketepatan waktu absen masuk seluruh tim
           </p>
         </div>
       </header>

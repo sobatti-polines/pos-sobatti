@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip } from "@/components/ui/tooltip";
+import { Info } from "lucide-react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { TableCell, TableRow } from "@/components/ui/table";
 import { addProduct, updateProduct, deleteProduct, deleteProducts, forceDeleteProduct, restockDisplay, moveToWarehouse, importProducts, isiStokPaket, previewBulkPriceAdjustment, applyBulkPriceAdjustment, generateSkuBarcode } from "./actions";
@@ -1029,6 +1031,14 @@ export default function InventoryClient({
     { key: "merk", header: "Merk", sortable: true, sortKey: "id_merk", headerClassName: "w-[120px]", render: (p) => { const m = merks.find((mk) => mk.id === p.id_merk); return hl(m?.nama || "-"); } },
     { key: "lokasi_area", header: "Lokasi", sortable: true, sortKey: "lokasi_area.nama", className: "text-muted-foreground", headerClassName: "w-[130px]", render: (p) => hl(p.lokasi_area?.nama || "-") },
     {
+      key: "hitung_stok", header: "Lacak Stok", sortable: true, headerClassName: "w-[110px]",
+      render: (p) => p.hitung_stok ? (
+        <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-2.5 py-0.5 text-[11px] font-medium">Ya</Badge>
+      ) : (
+        <Badge variant="outline" className="bg-muted text-muted-foreground border-border rounded-full px-2.5 py-0.5 text-[11px] font-medium">Tidak</Badge>
+      ),
+    },
+    {
       key: "stock", header: "Status Stok", sortable: true, headerClassName: "w-[180px]",
       render: (p) => {
         const isPaket = Boolean(p.id_produk_master);
@@ -1124,28 +1134,38 @@ export default function InventoryClient({
     render: (p) => (
       <div className="flex justify-end gap-2 xl:gap-1">
         {p.id_produk_master !== null && (
-          <Button variant="outline" size="icon" aria-label="Isi Stok Paket" title="Isi Stok Paket" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setFillPaketModal({ open: true, product: p, qty: "1", totalBerat: "", error: "" }); }} disabled={editingId !== null}>
-            <PackagePlus className="h-4 w-4" />
-          </Button>
+          <Tooltip label="Isi stok paket dari produk master">
+            <Button variant="outline" size="icon" aria-label="Isi Stok Paket" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setFillPaketModal({ open: true, product: p, qty: "1", totalBerat: "", error: "" }); }} disabled={editingId !== null}>
+              <PackagePlus className="h-4 w-4" />
+            </Button>
+          </Tooltip>
         )}
         {p.hitung_stok && p.stok_gudang > 0 && (
-          <Button variant="outline" size="icon" aria-label="Pindah ke Display" title="Pindah ke Display" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setDisplayModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
-            <ArrowUp className="h-4 w-4" />
-          </Button>
+          <Tooltip label="Pindah stok dari gudang ke display">
+            <Button variant="outline" size="icon" aria-label="Pindah ke Display" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setDisplayModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
+              <ArrowUp className="h-4 w-4" />
+            </Button>
+          </Tooltip>
         )}
         {p.hitung_stok && (p.stock ?? 0) > 0 && (
-          <Button variant="outline" size="icon" aria-label="Pindah ke Gudang" title="Pindah ke Gudang" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-amber-600 hover:bg-amber-50" onClick={(e) => { e.stopPropagation(); setGudangModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
-            <ArrowDown className="h-4 w-4" />
-          </Button>
+          <Tooltip label="Kembalikan stok dari display ke gudang">
+            <Button variant="outline" size="icon" aria-label="Pindah ke Gudang" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-amber-600 hover:bg-amber-50" onClick={(e) => { e.stopPropagation(); setGudangModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
+              <ArrowDown className="h-4 w-4" />
+            </Button>
+          </Tooltip>
         )}
         {isOwner && (
           <>
-            <Button variant="outline" size="icon" aria-label="Edit" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-foreground" onClick={(e) => handleEditClick(e, p)} disabled={editingId !== null}>
-              <Edit2 className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="icon" aria-label="Hapus" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => { e.stopPropagation(); setDeleteTarget(p); }} disabled={editingId !== null}>
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <Tooltip label="Edit data produk">
+              <Button variant="outline" size="icon" aria-label="Edit" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-foreground" onClick={(e) => handleEditClick(e, p)} disabled={editingId !== null}>
+                <Edit2 className="h-4 w-4" />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Hapus produk">
+              <Button variant="outline" size="icon" aria-label="Hapus" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => { e.stopPropagation(); setDeleteTarget(p); }} disabled={editingId !== null}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </Tooltip>
           </>
         )}
       </div>
@@ -1207,6 +1227,14 @@ export default function InventoryClient({
         search={searchQuery}
         onSearchChange={setSearchQuery}
         searchPlaceholder="Cari produk atau barcode..."
+        topContent={
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p>
+              <span className="font-semibold">Perhatian:</span> stok hanya berkurang otomatis saat ada penjualan jika kolom <span className="font-semibold">Lacak Stok</span> berisi <span className="font-semibold">Ya</span>. Jika berisi <span className="font-semibold">Tidak</span>, stok produk ini tidak ikut berkurang. Nyalakan lacak stok lewat tombol Edit setelah jumlah barang benar-benar diketahui.
+            </p>
+          </div>
+        }
         sortConfig={table.sortConfig}
         onSort={table.handleSort}
         currentPage={table.currentPage}

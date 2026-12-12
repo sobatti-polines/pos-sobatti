@@ -29,7 +29,6 @@ interface AttendanceReportRecord {
   id: string;
   tanggal: string;
   jam_masuk: string | null;
-  jam_pulang: string | null;
   status: string;
   telat_menit: number;
   device_info: string | null;
@@ -95,13 +94,12 @@ export function ReportClient({
   };
 
   const handleExportCSV = async () => {
-    const headers = ["Tanggal", "Username", "Level", "Jam Masuk", "Jam Pulang", "Status", "Telat (Menit)", "Sumber", "Catatan", "Perangkat"];
+    const headers = ["Tanggal", "Username", "Level", "Jam Masuk", "Status", "Telat (Menit)", "Sumber", "Catatan", "Perangkat"];
     const rows = filteredData.map(d => [
       d.tanggal,
       d.pengguna?.username || "-",
       d.pengguna?.level || "-",
       formatAttendanceTime(d.jam_masuk),
-      formatAttendanceTime(d.jam_pulang),
       attendanceStatusLabel(d.status),
       d.telat_menit || 0,
       d.sumber || "QR",
@@ -112,20 +110,19 @@ export function ReportClient({
   };
 
   const handleExportPDF = async () => {
-    const headers = ["Tanggal", "Username", "Level", "Jam Masuk", "Jam Pulang", "Status", "Telat (Menit)", "Sumber", "Catatan", "Perangkat"];
+    const headers = ["Tanggal", "Username", "Level", "Jam Masuk", "Status", "Telat (Menit)", "Sumber", "Catatan", "Perangkat"];
     const rows = filteredData.map(d => [
       d.tanggal,
       d.pengguna?.username || "-",
       d.pengguna?.level || "-",
       formatAttendanceTime(d.jam_masuk),
-      formatAttendanceTime(d.jam_pulang),
       attendanceStatusLabel(d.status),
       d.telat_menit || 0,
       d.sumber || "QR",
       d.catatan_manual || "-",
       d.device_info || "-"
     ]);
-    await exportToPDF(`Laporan_Absensi_${getTodayWIB()}`, "Laporan Absensi", headers, rows);
+    await exportToPDF(`Laporan_Absensi_${getTodayWIB()}`, "Laporan Absensi Keberangkatan", headers, rows);
   };
 
   const filters: FilterDef[] = [
@@ -158,7 +155,6 @@ export function ReportClient({
       ),
     },
     { key: "jam_masuk", header: "Jam Masuk", sortable: true, headerClassName: "w-[120px]", render: (d) => <span className="tabular-nums font-medium text-foreground">{formatAttendanceTime(d.jam_masuk)}</span> },
-    { key: "jam_pulang", header: "Jam Pulang", sortable: true, headerClassName: "w-[120px]", render: (d) => <span className="tabular-nums text-muted-foreground">{formatAttendanceTime(d.jam_pulang)}</span> },
     {
       key: "telat", header: "Terlambat", sortable: true, sortKey: "telat_menit", headerClassName: "w-[120px]",
       render: (d) => d.telat_menit > 0 ? (

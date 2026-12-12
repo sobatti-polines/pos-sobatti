@@ -46,7 +46,6 @@ export default function AttendanceScanPage() {
     try {
       setStatus("processing");
 
-      // Try Check-in first, if already checked in, try checkout
       const checkinRes = await fetch("/api/attendance/checkin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -66,53 +65,22 @@ export default function AttendanceScanPage() {
 
       if (checkinRes.ok) {
         setStatus("success");
-        setSuccessMsg(`Check-in Berhasil! Status: ${checkinData.status === "TELAT" ? "Telat" : "Tepat Waktu"}`);
+        setSuccessMsg(`Absen Masuk Berhasil! Status: ${checkinData.status === "TELAT" ? "Telat" : "Tepat Waktu"}`);
         return;
       }
 
-      // If already checked in, try checkout with the same QR token
-      const alreadyCheckedIn =
-        checkinData.code === "ALREADY_CHECKED_IN" ||
-        checkinData.error?.toLowerCase().includes("already checked in");
-      if (alreadyCheckedIn) {
-        const checkoutRes = await fetch("/api/attendance/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token })
-        });
-
-        let checkoutData;
-        try {
-          checkoutData = await checkoutRes.json();
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        } catch (_e) {
-          checkoutData = { error: "Gagal memproses respons dari server" };
-        }
-
-        if (checkoutRes.ok) {
-          setStatus("success");
-          setSuccessMsg("Check-out Berhasil! Sampai jumpa besok.");
-        } else {
-          // Checkout gagal — QR mungkin sudah habis masa berlakunya atau sudah dipakai
-          setStatus("error");
-          setErrorMsg(
-            checkoutData.error === "Kode QR tidak valid atau sudah digunakan"
-              ? "QR sudah tidak berlaku. Minta owner membuat QR baru untuk check-out."
-              : checkoutData.error || "Gagal melakukan check-out."
-          );
-        }
+      setStatus("error");
+      // Berikan pesan yang lebih jelas berdasarkan jenis error
+      if (checkinData.code === "INVALID_TOKEN" || checkinData.code === "TOKEN_EXPIRED") {
+        setErrorMsg(
+          checkinData.code === "TOKEN_EXPIRED"
+            ? "QR sudah kedaluwarsa. Minta owner membuat QR baru."
+            : "QR tidak valid atau sudah digunakan. Minta owner membuat QR baru."
+        );
+      } else if (checkinData.code === "ALREADY_CHECKED_IN") {
+        setErrorMsg("Anda sudah melakukan absen masuk hari ini.");
       } else {
-        setStatus("error");
-        // Berikan pesan yang lebih jelas berdasarkan jenis error
-        if (checkinData.code === "INVALID_TOKEN" || checkinData.code === "TOKEN_EXPIRED") {
-          setErrorMsg(
-            checkinData.code === "TOKEN_EXPIRED"
-              ? "QR sudah kedaluwarsa. Minta owner membuat QR baru."
-              : "QR tidak valid atau sudah digunakan. Minta owner membuat QR baru."
-          );
-        } else {
-          setErrorMsg(checkinData.error || "Gagal melakukan absensi.");
-        }
+        setErrorMsg(checkinData.error || "Gagal melakukan absensi.");
       }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (_err) {
@@ -211,7 +179,7 @@ export default function AttendanceScanPage() {
           Scan QR Absensi
         </h1>
         <p className="text-muted-foreground mt-2">
-          Arahkan kamera ke kode QR yang ditampilkan oleh owner untuk check-in atau check-out.
+          Arahkan kamera ke kode QR yang ditampilkan owner untuk mencatat absen masuk.
         </p>
       </header>
 
@@ -332,7 +300,7 @@ export default function AttendanceScanPage() {
               <RefreshCw className="w-5 h-5 text-primary shrink-0 mt-1" />
               <div>
                 <p className="font-medium">Alur Absensi</p>
-                <p className="text-sm text-muted-foreground leading-relaxed">Scan QR pertama untuk check-in. Untuk check-out, scan QR baru yang dibuat owner.</p>
+                <p className="text-sm text-muted-foreground leading-relaxed">Scan QR yang dibuat owner untuk mencatat absen masuk hari ini.</p>
               </div>
             </div>
           </CardContent>

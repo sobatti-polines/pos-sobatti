@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -262,21 +263,26 @@ export default function ReturClient({
         const cantRetur = !r.produk || Number(r.produk.stok_gudang || 0) <= 0;
         return (
           <div className="flex justify-end">
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full h-8 px-4 gap-1.5"
-              disabled={cantRetur || isPending || r.base_qty_added <= 0}
-              title={
+            <Tooltip
+              label={
                 cantRetur
                   ? "Stok gudang habis — retur tidak bisa dibuat"
-                  : "Buat retur"
+                  : "Buat retur pembelian ke supplier"
               }
-              onClick={() => openRetur(r)}
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              Retur
-            </Button>
+              <span className="inline-flex">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full h-8 px-4 gap-1.5"
+                  disabled={cantRetur || isPending || r.base_qty_added <= 0}
+                  onClick={() => openRetur(r)}
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  Retur
+                </Button>
+              </span>
+            </Tooltip>
           </div>
         );
       },

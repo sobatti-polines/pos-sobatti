@@ -7,6 +7,7 @@ import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -390,6 +391,7 @@ export default function PengeluaranClient({
         if (isVoided(p)) return null;
         return (
           <div className="flex justify-end gap-1">
+            <Tooltip label="Edit pengeluaran">
             <Button
               variant="ghost"
               size="icon"
@@ -400,6 +402,8 @@ export default function PengeluaranClient({
             >
               <Pencil className="h-4 w-4" />
             </Button>
+            </Tooltip>
+            <Tooltip label="Batalkan pengeluaran">
             <Button
               variant="ghost"
               size="icon"
@@ -410,6 +414,7 @@ export default function PengeluaranClient({
             >
               <Ban className="h-4 w-4" />
             </Button>
+            </Tooltip>
           </div>
         );
       },

@@ -29,7 +29,6 @@ interface AttendanceRecord {
   id: string;
   tanggal: string;
   jam_masuk: string | null;
-  jam_pulang: string | null;
   status: string;
   telat_menit: number;
   device_info: string | null;
@@ -77,12 +76,11 @@ export function HistoryClient({ initialData }: { initialData: AttendanceRecord[]
   };
 
   const handleExportCSV = async () => {
-    const headers = ["Tanggal", "Status", "Jam Masuk", "Jam Pulang", "Keterangan", "Sumber", "Informasi Perangkat"];
+    const headers = ["Tanggal", "Status", "Jam Masuk", "Keterangan", "Sumber", "Informasi Perangkat"];
     const rows = filteredData.map(d => [
       formatDate(d.tanggal),
       attendanceStatusLabel(d.status),
       formatAttendanceTime(d.jam_masuk),
-      formatAttendanceTime(d.jam_pulang),
       attendanceDescription(d),
       d.sumber === "MANUAL" ? "Manual" : "QR",
       d.device_info || "-"
@@ -91,12 +89,11 @@ export function HistoryClient({ initialData }: { initialData: AttendanceRecord[]
   };
 
   const handleExportPDF = async () => {
-    const headers = ["Tanggal", "Status", "Jam Masuk", "Jam Pulang", "Keterangan", "Sumber", "Informasi Perangkat"];
+    const headers = ["Tanggal", "Status", "Jam Masuk", "Keterangan", "Sumber", "Informasi Perangkat"];
     const rows = filteredData.map(d => [
       formatDate(d.tanggal),
       attendanceStatusLabel(d.status),
       formatAttendanceTime(d.jam_masuk),
-      formatAttendanceTime(d.jam_pulang),
       attendanceDescription(d),
       d.sumber === "MANUAL" ? "Manual" : "QR",
       d.device_info || "-"
@@ -125,7 +122,6 @@ export function HistoryClient({ initialData }: { initialData: AttendanceRecord[]
       ),
     },
     { key: "jam_masuk", header: "Jam Masuk", sortable: true, headerClassName: "w-[150px]", render: (d) => <span className="tabular-nums font-medium text-foreground">{formatAttendanceTime(d.jam_masuk)}</span> },
-    { key: "jam_pulang", header: "Jam Pulang", sortable: true, headerClassName: "w-[150px]", render: (d) => <span className="tabular-nums text-muted-foreground">{formatAttendanceTime(d.jam_pulang)}</span> },
     {
       key: "keterangan", header: "Keterangan", sortable: true, sortKey: "telat_menit", headerClassName: "w-[150px]",
       render: (d) => <span className="text-xs text-muted-foreground">{attendanceDescription(d)}</span>,

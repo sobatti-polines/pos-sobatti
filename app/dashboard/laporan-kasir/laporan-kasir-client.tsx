@@ -16,6 +16,7 @@ import {
   Scale,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
@@ -318,16 +319,17 @@ export default function LaporanKasirClient({
                             </td>
                             {isOwner && (
                               <td className="py-2.5 pl-2 text-right">
+                                <Tooltip label="Koreksi saldo sesi kasir (owner)">
                                 <Button
                                   variant="ghost"
                                   size="icon"
                                   aria-label="Edit saldo sesi kasir"
-                                  title="Koreksi saldo (owner)"
                                   className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
                                   onClick={() => handleStartEdit(r)}
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </Button>
+                                </Tooltip>
                               </td>
                             )}
                           </tr>

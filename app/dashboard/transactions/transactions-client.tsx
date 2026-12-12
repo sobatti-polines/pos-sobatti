@@ -7,6 +7,7 @@ import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import Link from "next/link";
 import { NavLinkPending } from "@/components/nav-link-pending";
 import { voidTransaction, getTransactionDetails, updatePaymentMethod } from "./actions";
@@ -419,18 +420,24 @@ export default function TransactionsClient({
       key: "actions", header: "", className: "pr-6", headerClassName: "w-[60px] pr-6",
       render: (t) => (
         <div className="flex items-center justify-end gap-1 md:gap-2">
-          <Button variant="ghost" size="icon" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); handleOpenDetail(t); }}>
-            <Eye className="h-4 w-4" />
-          </Button>
-          {isOwnerOrAdmin && t.status !== "dibatalkan" && (
-            <Button variant="ghost" size="icon" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => handleOpenPayment(e, t)}>
-              <Pencil className="h-4 w-4" />
+          <Tooltip label="Lihat detail transaksi">
+            <Button variant="ghost" size="icon" aria-label="Lihat detail transaksi" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); handleOpenDetail(t); }}>
+              <Eye className="h-4 w-4" />
             </Button>
+          </Tooltip>
+          {isOwnerOrAdmin && t.status !== "dibatalkan" && (
+            <Tooltip label="Ubah metode bayar">
+              <Button variant="ghost" size="icon" aria-label="Ubah metode bayar" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => handleOpenPayment(e, t)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </Tooltip>
           )}
           {isOwnerOrAdmin && t.status !== "dibatalkan" && (
-            <Button variant="ghost" size="icon" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => handleOpenVoid(e, t)}>
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <Tooltip label="Batalkan transaksi">
+              <Button variant="ghost" size="icon" aria-label="Batalkan transaksi" className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => handleOpenVoid(e, t)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </Tooltip>
           )}
         </div>
       ),

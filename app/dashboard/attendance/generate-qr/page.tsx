@@ -157,7 +157,7 @@ export default function GenerateQRPage() {
             <h4 className="font-medium mb-1">Alur Absensi</h4>
             <p className="text-muted-foreground leading-relaxed">
               1. Klik &quot;Buat QR Baru&quot; untuk check-in karyawan.
-              2. Setelah karyawan check-in, buat QR baru lagi untuk check-out.
+              2. Setelah absen masuk tercatat, karyawan tidak perlu scan ulang.
               3. QR hanya berlaku sekali scan dan akan kedaluwarsa otomatis.
             </p>
           </div>

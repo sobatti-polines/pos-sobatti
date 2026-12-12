@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import DataTable, { type Column, type DeleteModalConfig } from "@/components/data-table";
 import {
   Dialog,
@@ -740,6 +741,7 @@ export default function PoCustomClient({
       headerClassName: "w-[96px] pr-6",
       render: (row) => (
         <div className="flex justify-end gap-1">
+          <Tooltip label="Edit PO Custom">
           <Button
             variant="ghost"
             size="icon"
@@ -753,6 +755,8 @@ export default function PoCustomClient({
           >
             <Edit2 className="h-4 w-4" />
           </Button>
+          </Tooltip>
+          <Tooltip label="Cetak PO Custom">
           <Button
             variant="ghost"
             size="icon"
@@ -765,6 +769,8 @@ export default function PoCustomClient({
           >
             <Printer className="h-4 w-4" />
           </Button>
+          </Tooltip>
+          <Tooltip label="Hapus PO Custom">
           <Button
             variant="ghost"
             size="icon"
@@ -778,6 +784,7 @@ export default function PoCustomClient({
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          </Tooltip>
         </div>
       ),
     },

@@ -5,6 +5,7 @@ import { Plus, Trash2, Edit2, AlertCircle, CalendarDays, Loader2 } from "lucide-
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type DeleteModalConfig } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -121,30 +122,34 @@ export default function EventPromoClient({ initialPromos, products }: { initialP
      { key: "actions", header: "", className: "pr-6", headerClassName: "w-[100px] pr-6",
        render: (p) => (
          <div className="flex justify-end gap-1">
-           <Button 
-             variant="ghost" 
-             size="icon" 
-             aria-label="Edit event" 
-             className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" 
-             onClick={(e) => {
-               e.stopPropagation();
-               handleOpen(p);
-             }}
-           >
-             <Edit2 className="h-4 w-4" />
+                       <Tooltip label="Edit event promo">
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              aria-label="Edit event" 
+              className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-foreground" 
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpen(p);
+              }}
+            >
+              <Edit2 className="h-4 w-4" />
+            </Button>
+            </Tooltip>
+            <Tooltip label="Hapus event promo">
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              aria-label="Hapus event" 
+              className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" 
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(p);
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
            </Button>
-           <Button 
-             variant="ghost" 
-             size="icon" 
-             aria-label="Hapus event" 
-             className="h-11 w-11 md:h-8 md:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" 
-             onClick={(e) => {
-               e.stopPropagation();
-               setDeleteTarget(p);
-             }}
-           >
-             <Trash2 className="h-4 w-4" />
-           </Button>
+           </Tooltip>
          </div>
        )
      }
