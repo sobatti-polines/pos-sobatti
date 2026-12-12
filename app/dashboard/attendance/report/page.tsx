@@ -2,7 +2,6 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { ReportClient } from "./report-client";
 import { isOwnerLike } from "@/lib/roles";
-import { getTodayWIB } from "@/lib/utils";
 
 export default async function AdminAttendanceReportPage() {
   const supabase = await createClient();
@@ -25,15 +24,12 @@ export default async function AdminAttendanceReportPage() {
     return <div>Akses ditolak. Hanya Owner yang dapat melihat laporan ini.</div>;
   }
 
-  const today = getTodayWIB();
-  const firstDay = `${today.slice(0, 7)}-01`;
-  
   const report = await fetchAllRows(supabase, (db, from, to) =>
     db
       .from("absensi")
       .select(`
         *,
-        pengguna (
+        pengguna!absensi_id_pengguna_fkey (
           username,
           level
         )
@@ -58,7 +54,7 @@ export default async function AdminAttendanceReportPage() {
         </div>
       </header>
 
-      <ReportClient initialData={report ?? []} initialStart={firstDay} initialEnd={today} />
+      <ReportClient initialData={report ?? []} initialStart="" initialEnd="" />
     </div>
   );
 }

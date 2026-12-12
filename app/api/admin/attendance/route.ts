@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     .from("absensi")
     .select(`
       *,
-      pengguna (
+      pengguna!absensi_id_pengguna_fkey (
         username,
         level
       )
