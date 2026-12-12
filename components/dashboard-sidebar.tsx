@@ -364,32 +364,40 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
             </div>
             )}
 
-            {isOwner && (
+            {(isOwner || isFinancial) && (
               <div className="mt-4 pt-4 border-t border-border/50">
                 <div className="px-3 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Tools
                 </div>
                 <div className="flex flex-col gap-1">
-                  <Link href="/dashboard/label-generator" className={linkClass("/dashboard/label-generator")}>
-                    <Tag className="w-5 h-5" />
-                    <span className="text-sm">Pricetag Generator</span>
-                    <NavLinkPending />
-                  </Link>
-                  <Link href="/dashboard/product-label" className={linkClass("/dashboard/product-label")}>
-                    <Printer className="w-5 h-5" />
-                    <span className="text-sm">Cetak Label Produk</span>
-                    <NavLinkPending />
-                  </Link>
-                  <Link href="/dashboard/event-promo" className={linkClass("/dashboard/event-promo")}>
-                    <Tag className="w-5 h-5" />
-                    <span className="text-sm">Event Promo</span>
-                    <NavLinkPending />
-                  </Link>
-                  <Link href="/dashboard/log-aktivitas" className={linkClass("/dashboard/log-aktivitas")}>
-                    <History className="w-5 h-5" />
-                    <span className="text-sm">Log Aktivitas</span>
-                    <NavLinkPending />
-                  </Link>
+                  {isFinancial && (
+                    <Link href="/dashboard/label-generator" className={linkClass("/dashboard/label-generator")}>
+                      <Tag className="w-5 h-5" />
+                      <span className="text-sm">Pricetag Generator</span>
+                      <NavLinkPending />
+                    </Link>
+                  )}
+                  {isFinancial && (
+                    <Link href="/dashboard/product-label" className={linkClass("/dashboard/product-label")}>
+                      <Printer className="w-5 h-5" />
+                      <span className="text-sm">Cetak Label Produk</span>
+                      <NavLinkPending />
+                    </Link>
+                  )}
+                  {isOwner && (
+                    <Link href="/dashboard/event-promo" className={linkClass("/dashboard/event-promo")}>
+                      <Tag className="w-5 h-5" />
+                      <span className="text-sm">Event Promo</span>
+                      <NavLinkPending />
+                    </Link>
+                  )}
+                  {isOwner && (
+                    <Link href="/dashboard/log-aktivitas" className={linkClass("/dashboard/log-aktivitas")}>
+                      <History className="w-5 h-5" />
+                      <span className="text-sm">Log Aktivitas</span>
+                      <NavLinkPending />
+                    </Link>
+                  )}
                 </div>
               </div>
             )}

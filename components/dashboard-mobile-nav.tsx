@@ -406,32 +406,40 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                     </div>
                     )}
 
-                    {isOwner && (
+                    {(isOwner || isFinancial) && (
                     <div className="mt-4 pt-4 border-t border-border/50">
                       <div className="px-3 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                         Tools
                       </div>
                       <div className="flex flex-col gap-1">
-                         <Link href="/dashboard/label-generator" className={linkClass("/dashboard/label-generator")} onClick={() => setIsOpen(false)}>
-                          <Tag className="w-5 h-5" />
-                          <span>Pricetag Generator</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/product-label" className={linkClass("/dashboard/product-label")} onClick={() => setIsOpen(false)}>
-                          <Printer className="w-5 h-5" />
-                          <span>Cetak Label Produk</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/event-promo" className={linkClass("/dashboard/event-promo")} onClick={() => setIsOpen(false)}>
-                          <Tag className="w-5 h-5" />
-                          <span>Event Promo</span>
-                          <NavLinkPending />
-                        </Link>
-                        <Link href="/dashboard/log-aktivitas" className={linkClass("/dashboard/log-aktivitas")} onClick={() => setIsOpen(false)}>
-                          <History className="w-5 h-5" />
-                          <span>Log Aktivitas</span>
-                          <NavLinkPending />
-                        </Link>
+                        {isFinancial && (
+                          <Link href="/dashboard/label-generator" className={linkClass("/dashboard/label-generator")} onClick={() => setIsOpen(false)}>
+                            <Tag className="w-5 h-5" />
+                            <span>Pricetag Generator</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
+                        {isFinancial && (
+                          <Link href="/dashboard/product-label" className={linkClass("/dashboard/product-label")} onClick={() => setIsOpen(false)}>
+                            <Printer className="w-5 h-5" />
+                            <span>Cetak Label Produk</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
+                        {isOwner && (
+                          <Link href="/dashboard/event-promo" className={linkClass("/dashboard/event-promo")} onClick={() => setIsOpen(false)}>
+                            <Tag className="w-5 h-5" />
+                            <span>Event Promo</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
+                        {isOwner && (
+                          <Link href="/dashboard/log-aktivitas" className={linkClass("/dashboard/log-aktivitas")} onClick={() => setIsOpen(false)}>
+                            <History className="w-5 h-5" />
+                            <span>Log Aktivitas</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
                       </div>
                     </div>
                     )}

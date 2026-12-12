@@ -37,6 +37,8 @@ const ADMIN_KEUANGAN_ALLOWED = [
   "/dashboard/keuangan/arus-kas",
   "/dashboard/keuangan/kas-admin",
   "/dashboard/laporan-kasir",
+  "/dashboard/label-generator",
+  "/dashboard/product-label",
 ];
 
 // Halaman cetak dokumen barang masuk (punya segmen dinamis) memuat harga beli,
