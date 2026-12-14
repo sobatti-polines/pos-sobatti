@@ -13,7 +13,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Info } from "lucide-react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { TableCell, TableRow } from "@/components/ui/table";
-import { addProduct, updateProduct, deleteProduct, deleteProducts, forceDeleteProduct, restockDisplay, moveToWarehouse, importProducts, isiStokPaket, previewBulkPriceAdjustment, applyBulkPriceAdjustment, generateSkuBarcode } from "./actions";
+import { addProduct, updateProduct, deleteProduct, deleteProducts, forceDeleteProduct, importProducts, isiStokPaket, previewBulkPriceAdjustment, applyBulkPriceAdjustment, generateSkuBarcode } from "./actions";
 import type { BulkPriceAdjustmentInput, BulkPriceAdjustmentResult, BulkPriceUpdatedRow } from "./actions";
 import { exportToCSV, exportToPDF, yieldToPaint } from "@/lib/export-utils";
 import ProductDetailSheet from "@/components/product-detail-sheet";
@@ -331,14 +331,6 @@ export default function InventoryClient({
   const [bulkDeleteIds, setBulkDeleteIds] = useState<number[] | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [isGenKode, setIsGenKode] = useState(false);
-
-  const [displayModal, setDisplayModal] = useState<{ open: boolean; product: Product | null; qty: string; error: string }>({
-    open: false, product: null, qty: "1", error: "",
-  });
-
-  const [gudangModal, setGudangModal] = useState<{ open: boolean; product: Product | null; qty: string; error: string }>({
-    open: false, product: null, qty: "1", error: "",
-  });
 
   const [fillPaketModal, setFillPaketModal] = useState<{ open: boolean; product: Product | null; qty: string; totalBerat: string; error: string }>({
     open: false, product: null, qty: "1", totalBerat: "", error: "",
@@ -779,30 +771,6 @@ export default function InventoryClient({
     });
   };
 
-  const handleMoveToDisplay = async () => {
-    if (!displayModal.product) return;
-    const qty = parseInt(displayModal.qty, 10);
-    if (isNaN(qty) || qty <= 0) { setDisplayModal(prev => ({ ...prev, error: "Jumlah harus lebih dari 0" })); return; }
-    if (qty > displayModal.product.stok_gudang) { setDisplayModal(prev => ({ ...prev, error: `Stok gudang tidak mencukupi. Tersedia: ${displayModal.product!.stok_gudang}` })); return; }
-    setDisplayModal(prev => ({ ...prev, error: "" }));
-    startTransition(async () => {
-      const res = await restockDisplay(displayModal.product!.id, qty);
-      if (res?.error) { setDisplayModal(prev => ({ ...prev, error: res.error })); } else { const produkDipindah = displayModal.product; setDisplayModal({ open: false, product: null, qty: "1", error: "" }); if (produkDipindah) setProducts((prev) => prev.map((r) => (r.id === produkDipindah.id ? { ...r, stock: (r.stock ?? 0) + qty, stok_gudang: (r.stok_gudang ?? 0) - qty } : r))); }
-    });
-  };
-
-  const handleMoveToGudang = async () => {
-    if (!gudangModal.product) return;
-    const qty = parseInt(gudangModal.qty, 10);
-    if (isNaN(qty) || qty <= 0) { setGudangModal(prev => ({ ...prev, error: "Jumlah harus lebih dari 0" })); return; }
-    if (qty > (gudangModal.product.stock ?? 0)) { setGudangModal(prev => ({ ...prev, error: `Stok display tidak mencukupi. Tersedia: ${gudangModal.product!.stock ?? 0}` })); return; }
-    setGudangModal(prev => ({ ...prev, error: "" }));
-    startTransition(async () => {
-      const res = await moveToWarehouse(gudangModal.product!.id, qty);
-      if (res?.error) { setGudangModal(prev => ({ ...prev, error: res.error })); } else { const produkDipindah = gudangModal.product; setGudangModal({ open: false, product: null, qty: "1", error: "" }); if (produkDipindah) setProducts((prev) => prev.map((r) => (r.id === produkDipindah.id ? { ...r, stock: (r.stock ?? 0) - qty, stok_gudang: (r.stok_gudang ?? 0) + qty } : r))); }
-    });
-  };
-
   const handleFillPaket = async () => {
     if (!fillPaketModal.product) return;
     const qty = parseInt(fillPaketModal.qty, 10);
@@ -1137,20 +1105,6 @@ export default function InventoryClient({
           <Tooltip label="Isi stok paket dari produk master">
             <Button variant="outline" size="icon" aria-label="Isi Stok Paket" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setFillPaketModal({ open: true, product: p, qty: "1", totalBerat: "", error: "" }); }} disabled={editingId !== null}>
               <PackagePlus className="h-4 w-4" />
-            </Button>
-          </Tooltip>
-        )}
-        {p.hitung_stok && p.stok_gudang > 0 && (
-          <Tooltip label="Pindah stok dari gudang ke display">
-            <Button variant="outline" size="icon" aria-label="Pindah ke Display" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setDisplayModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
-              <ArrowUp className="h-4 w-4" />
-            </Button>
-          </Tooltip>
-        )}
-        {p.hitung_stok && (p.stock ?? 0) > 0 && (
-          <Tooltip label="Kembalikan stok dari display ke gudang">
-            <Button variant="outline" size="icon" aria-label="Pindah ke Gudang" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-amber-600 hover:bg-amber-50" onClick={(e) => { e.stopPropagation(); setGudangModal({ open: true, product: p, qty: "1", error: "" }); }} disabled={editingId !== null}>
-              <ArrowDown className="h-4 w-4" />
             </Button>
           </Tooltip>
         )}
@@ -2325,98 +2279,6 @@ export default function InventoryClient({
               <Button variant="default" className="rounded-full px-6 shadow-sm" onClick={handleFillPaket} disabled={isPending}>
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 Isi Stok Paket
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Pindah ke Display Modal */}
-      {displayModal.open && displayModal.product && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-background border border-border shadow-[0_8px_24px_rgba(0,55,112,0.08),0_2px_6px_rgba(0,55,112,0.04)] rounded-[12px] w-full max-w-md flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6">
-              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary mx-auto mb-4">
-                <ArrowUp className="w-6 h-6" />
-              </div>
-              <h2 className="text-[22px] font-light tracking-tight text-foreground mb-2 text-center">Pindah ke Display</h2>
-              <p className="text-sm text-muted-foreground text-center mb-6">
-                Pindahkan stok dari gudang ke display untuk <strong className="text-foreground">{displayModal.product.nama_produk}</strong>
-              </p>
-              <div className="flex gap-4 mb-6">
-                <div className="flex-1 bg-muted/30 rounded-lg p-4 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">Stok Display</p>
-                  <p className="text-2xl font-semibold tabular-nums">{displayModal.product.stock}</p>
-                </div>
-                <div className="flex-1 bg-muted/30 rounded-lg p-4 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">Stok Gudang</p>
-                  <p className="text-2xl font-semibold tabular-nums">{displayModal.product.stok_gudang}</p>
-                </div>
-              </div>
-              <label className="text-sm font-medium text-foreground mb-2 block">Jumlah pindah</label>
-              <Input type="number" min={1} max={displayModal.product.stok_gudang} value={displayModal.qty}
-                onChange={(e) => setDisplayModal(prev => ({ ...prev, qty: e.target.value, error: "" }))}
-                className="h-12 text-lg text-center tabular-nums" autoFocus />
-              {displayModal.error && (
-                <div className="mt-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center gap-2 text-destructive text-sm">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  {displayModal.error}
-                </div>
-              )}
-            </div>
-            <div className="shrink-0 px-6 py-5 border-t border-border bg-transparent flex justify-end gap-3">
-              <Button variant="outline" className="rounded-full px-6 bg-background" onClick={() => setDisplayModal({ open: false, product: null, qty: "1", error: "" })} disabled={isPending}>
-                Batal
-              </Button>
-              <Button variant="default" className="rounded-full px-6 shadow-sm" onClick={handleMoveToDisplay} disabled={isPending}>
-                {isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                Pindah ke Display
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Pindah ke Gudang Modal */}
-      {gudangModal.open && gudangModal.product && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-background border border-border shadow-[0_8px_24px_rgba(0,55,112,0.08),0_2px_6px_rgba(0,55,112,0.04)] rounded-[12px] w-full max-w-md flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6">
-              <div className="w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-600 mx-auto mb-4">
-                <ArrowDown className="w-6 h-6" />
-              </div>
-              <h2 className="text-[22px] font-light tracking-tight text-foreground mb-2 text-center">Pindah ke Gudang</h2>
-              <p className="text-sm text-muted-foreground text-center mb-6">
-                Pindahkan stok dari display ke gudang untuk <strong className="text-foreground">{gudangModal.product.nama_produk}</strong>
-              </p>
-              <div className="flex gap-4 mb-6">
-                <div className="flex-1 bg-muted/30 rounded-lg p-4 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">Stok Display</p>
-                  <p className="text-2xl font-semibold tabular-nums">{gudangModal.product.stock}</p>
-                </div>
-                <div className="flex-1 bg-muted/30 rounded-lg p-4 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">Stok Gudang</p>
-                  <p className="text-2xl font-semibold tabular-nums">{gudangModal.product.stok_gudang}</p>
-                </div>
-              </div>
-              <label className="text-sm font-medium text-foreground mb-2 block">Jumlah pindah</label>
-              <Input type="number" min={1} max={gudangModal.product.stock ?? 0} value={gudangModal.qty}
-                onChange={(e) => setGudangModal(prev => ({ ...prev, qty: e.target.value, error: "" }))}
-                className="h-12 text-lg text-center tabular-nums" autoFocus />
-              {gudangModal.error && (
-                <div className="mt-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center gap-2 text-destructive text-sm">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  {gudangModal.error}
-                </div>
-              )}
-            </div>
-            <div className="shrink-0 px-6 py-5 border-t border-border bg-transparent flex justify-end gap-3">
-              <Button variant="outline" className="rounded-full px-6 bg-background" onClick={() => setGudangModal({ open: false, product: null, qty: "1", error: "" })} disabled={isPending}>
-                Batal
-              </Button>
-              <Button variant="default" className="rounded-full px-6 shadow-sm bg-amber-600 hover:bg-amber-700 text-white border-amber-600" onClick={handleMoveToGudang} disabled={isPending}>
-                {isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                Pindah ke Gudang
               </Button>
             </div>
           </div>

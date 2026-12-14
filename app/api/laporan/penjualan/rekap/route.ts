@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { canViewFinancials } from "@/lib/roles";
+import { toWibDateString } from "@/lib/datetime";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function checkAuth(req: NextRequest) {
@@ -104,8 +105,7 @@ export async function GET(req: NextRequest) {
 
     const safe = (v: any) => Number(v ?? 0);
     // tgl_transaksi is stored in UTC; group by WIB date to match +07:00 filters
-    const wibDate = (ts: string): string =>
-      new Date(new Date(ts).getTime() + 7 * 3600000).toISOString().slice(0, 10);
+    const wibDate = (ts: string): string => toWibDateString(ts);
     const groups: Record<string, any> = {};
     const groupKey = (r: any): string => {
       switch (p.group_by) {

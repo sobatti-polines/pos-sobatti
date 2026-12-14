@@ -1,8 +1,23 @@
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { canViewFinancials } from "@/lib/roles";
 import FinanceSettingsForm from "./finance-settings-form";
 
 export default async function FinanceSettingsPage() {
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/");
+
+  const { data: pengguna } = await supabase
+    .from("pengguna")
+    .select("level")
+    .eq("username", user.email?.split("@")[0])
+    .single();
+
+  if (!canViewFinancials(pengguna?.level)) redirect("/dashboard");
 
   const { data: settings } = await supabase
     .from("pengaturan_keuangan")

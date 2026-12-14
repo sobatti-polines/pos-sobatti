@@ -223,6 +223,9 @@ export async function voidBarangMasuk(id: number, alasan: string) {
     if (/tidak ditemukan/i.test(msg)) {
       return { error: "Barang masuk tidak ditemukan" };
     }
+    if (/sudah punya retur/i.test(msg)) {
+      return { error: "Barang masuk ini sudah punya retur ke supplier. Batalkan tidak bisa — stoknya akan berkurang dua kali." };
+    }
     return { error: "Gagal membatalkan barang masuk: " + msg };
   }
 
@@ -237,7 +240,19 @@ export async function voidBarangMasuk(id: number, alasan: string) {
   // Non-blocking: pengguna tidak menunggu refetch seluruh katalog produk.
   revalidateTag("inventory-products", "max");
   revalidatePath("/dashboard/inventory/stock-in/history");
-  return { success: true };
+
+  // Kalau stok yang bisa dikembalikan lebih kecil dari qty barang masuk,
+  // beri tahu user. Sisa qty sudah terjual atau sudah keluar dari stok.
+  const qtyTerpakai = Number(data?.qty_terpakai ?? 0);
+  const qtyKurang = Number(data?.qty_kurang ?? 0);
+
+  return {
+    success: true,
+    warning:
+      qtyKurang > 0
+        ? `Barang masuk dibatalkan. Stok hanya berkurang ${qtyTerpakai} dari ${qtyTerpakai + qtyKurang} karena sisanya sudah terjual atau sudah keluar.`
+        : undefined,
+  };
 }
 
 export async function getBarangMasukForRetur(

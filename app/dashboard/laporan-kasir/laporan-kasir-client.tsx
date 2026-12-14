@@ -33,7 +33,7 @@ import { ExportDropdown } from "@/components/export-dropdown";
 import { editSesiKasir } from "@/app/dashboard/tutup-kasir/actions";
 import { terbilangRupiah } from "@/lib/terbilang";
 import type { StoreSettings } from "@/lib/store-settings";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 function formatIDR(n: number | null) {
   if (n == null) return "—";
@@ -78,7 +78,7 @@ export default function LaporanKasirClient({
   store?: StoreSettings | null;
   role?: string;
 }) {
-  const isOwner = isOwnerLike(role);
+  const isOwner = canViewFinancials(role);
   const router = useRouter();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,7 +113,7 @@ export default function LaporanKasirClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered]);
 
-  // State dialog koreksi saldo (OWNER only)
+  // State dialog koreksi saldo (Admin Keuangan/OWNER)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [editing, setEditing] = useState<any | null>(null);
   const [uangAwalInput, setUangAwalInput] = useState("");
@@ -371,7 +371,7 @@ export default function LaporanKasirClient({
         </div>
       </div>
 
-      {/* Dialog koreksi saldo sesi kasir (OWNER only) */}
+      {/* Dialog koreksi saldo sesi kasir (Admin Keuangan/OWNER) */}
       <Dialog open={!!editing} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent>
           <DialogHeader>

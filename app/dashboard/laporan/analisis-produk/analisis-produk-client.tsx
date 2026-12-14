@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ExportDropdown } from "@/components/export-dropdown";
 import { exportToCSV, exportToPDF } from "@/lib/export-utils";
 import { useTable } from "@/hooks/use-table";
+import { parseDbTimestamp } from "@/lib/datetime";
 import { fetchAnalisisProduk, fetchRiwayatPenjualanProduk, type ProductSalesHistory, type ProductSalesReport, type ProductSalesRow, type UnitTotal } from "./actions";
 
 type DateFilter = { startDate: string; endDate: string };
@@ -21,7 +22,7 @@ function formatUnits(values: UnitTotal[]) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(value));
+  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(parseDbTimestamp(value));
 }
 
 function quickRange(kind: "today" | "7" | "30" | "month") {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useDeferredValue, useTransition, useRef } from "react";
-import { PackagePlus, Pencil, Ban, Printer, Repeat, AlertCircle } from "lucide-react";
+import { PackagePlus, Pencil, Ban, Printer, Repeat, AlertCircle, Info, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
@@ -40,9 +40,20 @@ function formatDate(dateStr: string) {
   }).format(date);
 }
 
+/**
+ * Ubah nilai waktu dari database menjadi Date.
+ * Nilai tanpa zona waktu (kolom lama) diperlakukan sebagai UTC,
+ * karena Supabase menyimpan now() dalam UTC.
+ */
+function parseDbTimestamp(dateStr: string): Date {
+  const value = dateStr.trim();
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  return new Date(hasZone ? value : `${value}Z`);
+}
+
 function formatDateTime(dateStr: string | null) {
   if (!dateStr) return "-";
-  const date = new Date(dateStr);
+  const date = parseDbTimestamp(dateStr);
   if (isNaN(date.getTime())) return "-";
   return new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
@@ -51,6 +62,7 @@ function formatDateTime(dateStr: string | null) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Jakarta",
   }).format(date);
 }
 
@@ -100,6 +112,7 @@ export default function StockInHistoryClient({
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [editTarget, setEditTarget] = useState<StockInHistoryRecord | null>(null);
   const [editForm, setEditForm] = useState({ tgl_masuk: "", no_surat: "", keterangan: "" });
@@ -161,6 +174,7 @@ export default function StockInHistoryClient({
     }
     setPendingAction("void");
     setError(null);
+    setNotice(null);
     startTransition(async () => {
       const res = await voidBarangMasuk(voidTarget.id, voidReason.trim());
       if (res.error) {
@@ -170,6 +184,7 @@ export default function StockInHistoryClient({
         setVoidTarget(null);
         setVoidReason("");
         setPendingAction(null);
+        setNotice(res.warning ?? null);
         router.refresh();
       }
     });
@@ -447,6 +462,20 @@ export default function StockInHistoryClient({
 
   return (
     <>
+      {notice && (
+        <div className="flex items-start gap-2 text-sm bg-primary/10 border border-primary/20 rounded-lg p-3">
+          <Info className="h-4 w-4 shrink-0 mt-0.5" />
+          <span className="flex-1">{notice}</span>
+          <button
+            type="button"
+            aria-label="Tutup pemberitahuan"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => setNotice(null)}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       <DataTable
         data={table.paginatedData}
         total={table.total}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { confirmTutupKasir, getDailyCashSummary, openKasirSession } from "@/lib/laporan-kasir";
 import { revalidatePath } from "next/cache";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 /** Hanya kasir yang boleh membuka/menutup kas kasir. */
 async function requireKasir(
@@ -31,8 +31,8 @@ async function requireKasir(
   return { error: null, pengguna };
 }
 
-/** Hanya owner yang boleh mengoreksi/mengedit saldo kasir (jika salah input). */
-async function requireOwner(
+/** Hanya Admin Keuangan/OWNER yang boleh mengoreksi saldo kasir (jika salah input). */
+async function requireKeuangan(
   supabase: Awaited<ReturnType<typeof createClient>>
 ) {
   const {
@@ -47,9 +47,9 @@ async function requireOwner(
     .single();
 
   if (!pengguna) return { error: "User profile not found.", pengguna: null };
-  if (!isOwnerLike(pengguna.level)) {
+  if (!canViewFinancials(pengguna.level)) {
     return {
-      error: "Akses ditolak — hanya owner yang dapat mengedit saldo kasir",
+      error: "Akses ditolak — hanya Admin Keuangan/OWNER yang dapat mengedit saldo kasir",
       pengguna: null,
     };
   }
@@ -180,7 +180,7 @@ export async function editSesiKasir(params: {
 }) {
   const supabase = await createClient();
 
-  const { error: authErr, pengguna } = await requireOwner(supabase);
+  const { error: authErr, pengguna } = await requireKeuangan(supabase);
   if (authErr) return { error: authErr };
   if (!pengguna) return { error: authErr || "Unauthorized" };
 

@@ -231,6 +231,11 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                   <span>Riwayat Barang Masuk</span>
                   <NavLinkPending />
                 </Link>
+                <Link href="/dashboard/inventory/pindah-barang" className={subLinkClass("/dashboard/inventory/pindah-barang")}>
+                  <ArrowLeftRight className="w-4 h-4" />
+                  <span>Pindah Barang</span>
+                  <NavLinkPending />
+                </Link>
                 {isFinancial && (
                   <Link href="/dashboard/inventory/stock-in/tentukan-harga" className={subLinkClass("/dashboard/inventory/stock-in/tentukan-harga")}>
                     <DollarSign className="w-4 h-4" />
@@ -346,7 +351,7 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                     <NavLinkPending />
                   </Link>
                 )}
-                {isOwner && (
+                {isFinancial && (
                   <Link href="/dashboard/keuangan/pengeluaran" className={linkClass("/dashboard/keuangan/pengeluaran")}>
                     <Wallet className="w-5 h-5" />
                     <span className="text-sm">Pengeluaran</span>
@@ -473,7 +478,7 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
 
         <div className="flex flex-col gap-2">
           {!isAttendanceOnly && role !== KASIR_ROLE && bottomLinks
-            .filter((link) => isOwner || link.href !== "/dashboard/settings/keuangan")
+            .filter((link) => isFinancial || link.href !== "/dashboard/settings/keuangan")
             .map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={linkClass(href)}>
               <Icon className="w-5 h-5" />

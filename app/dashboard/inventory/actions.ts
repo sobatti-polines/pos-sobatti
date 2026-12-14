@@ -558,13 +558,15 @@ export async function deleteProducts(ids: number[]) {
       | "detail_transaksi_keluar"
       | "barang_masuk"
       | "stok_opname"
-      | "detail_retur_pembelian";
+      | "detail_retur_pembelian"
+      | "detail_perpindahan_barang";
     label: string;
   }[] = [
     { table: "detail_transaksi_keluar", label: "riwayat transaksi penjualan" },
     { table: "barang_masuk", label: "riwayat barang masuk" },
     { table: "stok_opname", label: "riwayat stok opname" },
     { table: "detail_retur_pembelian", label: "riwayat retur pembelian" },
+    { table: "detail_perpindahan_barang", label: "riwayat perpindahan barang" },
   ];
 
   const blocked: string[] = [];
@@ -614,108 +616,6 @@ export async function deleteProducts(ids: number[]) {
   // stale, data lama dilayani dulu, penyegaran jalan di latar belakang.
   revalidateTag("inventory-products", "max");
   return { success: true, count: uniqueIds.length };
-}
-
-export async function restockDisplay(productId: number, qty: number) {
-  const ok = await requireAuth();
-  if (!ok) return { error: "Unauthorized" };
-
-  const supabase = await createClient();
-
-  if (qty <= 0) return { error: "Jumlah harus lebih dari 0" };
-
-  const { data: product, error: fetchError } = await supabase
-    .from("produk")
-    .select("stok, stok_gudang")
-    .eq("id", productId)
-    .single();
-
-  if (fetchError || !product) {
-    console.error("Failed to fetch product:", fetchError);
-    return { error: "Produk tidak ditemukan" };
-  }
-
-  if (qty > product.stok_gudang) {
-    return { error: `Stok gudang tidak mencukupi. Tersedia: ${product.stok_gudang}` };
-  }
-
-  const { error: updateError } = await supabase
-    .from("produk")
-    .update({
-      stok: product.stok + qty,
-      stok_gudang: product.stok_gudang - qty,
-    })
-    .eq("id", productId);
-
-  if (updateError) {
-    console.error("Failed to restock display:", updateError);
-    return { error: "Gagal memindahkan stok" };
-  }
-
-  await logActivity(supabase, {
-    aksi: "UPDATE",
-    entitas: "produk",
-    id_entitas: productId,
-    deskripsi: buildDeskripsi({ aksi: "UPDATE", entitas: "produk", id_entitas: productId, data_lama: { stok: product.stok, stok_gudang: product.stok_gudang } as unknown as Record<string, unknown>, data_baru: { stok: product.stok + qty, stok_gudang: product.stok_gudang - qty } as unknown as Record<string, unknown> }),
-    data_lama: { stok: product.stok, stok_gudang: product.stok_gudang } as unknown as Record<string, unknown>,
-    data_baru: { stok: product.stok + qty, stok_gudang: product.stok_gudang - qty } as unknown as Record<string, unknown>,
-  });
-
-  // Non-blocking: pengguna TIDAK menunggu refetch 3000 baris. Cache ditandai
-  // stale, data lama dilayani dulu, penyegaran jalan di latar belakang.
-  revalidateTag("inventory-products", "max");
-  return { success: true };
-}
-
-export async function moveToWarehouse(productId: number, qty: number) {
-  const ok = await requireAuth();
-  if (!ok) return { error: "Unauthorized" };
-
-  const supabase = await createClient();
-
-  if (qty <= 0) return { error: "Jumlah harus lebih dari 0" };
-
-  const { data: product, error: fetchError } = await supabase
-    .from("produk")
-    .select("stok, stok_gudang")
-    .eq("id", productId)
-    .single();
-
-  if (fetchError || !product) {
-    console.error("Failed to fetch product:", fetchError);
-    return { error: "Produk tidak ditemukan" };
-  }
-
-  if (qty > product.stok) {
-    return { error: `Stok display tidak mencukupi. Tersedia: ${product.stok}` };
-  }
-
-  const { error: updateError } = await supabase
-    .from("produk")
-    .update({
-      stok: product.stok - qty,
-      stok_gudang: product.stok_gudang + qty,
-    })
-    .eq("id", productId);
-
-  if (updateError) {
-    console.error("Failed to move to warehouse:", updateError);
-    return { error: "Gagal memindahkan stok ke gudang" };
-  }
-
-  await logActivity(supabase, {
-    aksi: "UPDATE",
-    entitas: "produk",
-    id_entitas: productId,
-    deskripsi: buildDeskripsi({ aksi: "UPDATE", entitas: "produk", id_entitas: productId, data_lama: { stok: product.stok, stok_gudang: product.stok_gudang } as unknown as Record<string, unknown>, data_baru: { stok: product.stok - qty, stok_gudang: product.stok_gudang + qty } as unknown as Record<string, unknown> }),
-    data_lama: { stok: product.stok, stok_gudang: product.stok_gudang } as unknown as Record<string, unknown>,
-    data_baru: { stok: product.stok - qty, stok_gudang: product.stok_gudang + qty } as unknown as Record<string, unknown>,
-  });
-
-  // Non-blocking: pengguna TIDAK menunggu refetch 3000 baris. Cache ditandai
-  // stale, data lama dilayani dulu, penyegaran jalan di latar belakang.
-  revalidateTag("inventory-products", "max");
-  return { success: true };
 }
 
 export async function isiStokPaket(paketId: number, qtyPaket: number, totalBerat?: number) {

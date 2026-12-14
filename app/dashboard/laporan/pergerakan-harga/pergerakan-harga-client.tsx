@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { parseDbTimestamp } from "@/lib/datetime";
 import {
   Table,
   TableBody,
@@ -47,12 +48,13 @@ function formatNumber(n: number | null | undefined) {
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "Sekarang";
-  return new Date(value).toLocaleDateString("id-ID", {
+  return parseDbTimestamp(value).toLocaleString("id-ID", {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Jakarta",
   });
 }
 

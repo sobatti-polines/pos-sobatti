@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { generateLabaRugi } from "@/lib/laporan-keuangan";
 import { startOfMonth, format } from "date-fns";
 import { DEV_ROLE, isDev } from "@/lib/roles";
+import { parseDbTimestamp, toWibDateString } from "@/lib/datetime";
 
 export interface DashboardData {
   todayRevenue: number;
@@ -128,10 +129,11 @@ function mapRpcTransactions(rows: RpcTransactionRow[]): TransactionRow[] {
     return {
       no_transaksi: `#${t.no_transaksi}`,
       customer: t.customer_name ?? null,
-      time: new Date(t.tgl_transaksi).toLocaleTimeString("en-US", {
+      time: parseDbTimestamp(t.tgl_transaksi).toLocaleTimeString("en-US", {
         hour: "numeric",
         minute: "2-digit",
         hour12: true,
+        timeZone: "Asia/Jakarta",
       }),
       items: Number(t.item_count ?? 0),
       total,
@@ -311,10 +313,11 @@ async function getDashboardDataLegacy(
   }> ?? []).map((t) => ({
     no_transaksi: `#${t.no_transaksi}`,
     customer: t.pelanggan?.nama_pelanggan ?? null,
-    time: new Date(t.tgl_transaksi).toLocaleTimeString("en-US", {
+    time: parseDbTimestamp(t.tgl_transaksi).toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
+      timeZone: "Asia/Jakarta",
     }),
     items: (t.detail_transaksi_keluar ?? []).reduce(
       (sum, d) => sum + Number(d.qty ?? 0),
@@ -327,9 +330,7 @@ async function getDashboardDataLegacy(
 
   const dayTotals = new Map<string, number>();
   for (const row of recentDaysRes.data ?? []) {
-    const day = new Date(
-      new Date(row.tgl_transaksi).getTime() + wibOffset
-    ).toISOString().slice(0, 10);
+    const day = toWibDateString(row.tgl_transaksi);
     dayTotals.set(day, (dayTotals.get(day) ?? 0) + Number(row.total));
   }
   const sparklineData = Array.from(dayTotals.values());

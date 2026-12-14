@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PrintButton } from "./print-button";
 import { formatQtySatuan } from "@/lib/format-qty-satuan";
+import { parseDbTimestamp } from "@/lib/datetime";
 import { terbilangRupiah } from "@/lib/terbilang";
 import Link from "next/link";
 import { ArrowLeft, Receipt } from "lucide-react";
@@ -24,7 +25,7 @@ function formatDate(dateStr: string) {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
-  }).format(new Date(dateStr));
+  }).format(parseDbTimestamp(dateStr));
 }
 
 export default async function InvoicePage({ 

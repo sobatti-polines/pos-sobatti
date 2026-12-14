@@ -2,6 +2,7 @@ import { AutoPrint } from "../../../auto-print";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatQtySatuan } from "@/lib/format-qty-satuan";
+import { parseDbTimestamp } from "@/lib/datetime";
 import { terbilang } from "@/lib/terbilang";
 
 function formatIDR(n: number) {
@@ -21,7 +22,7 @@ function formatDate(dateStr: string) {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
-  }).format(new Date(dateStr));
+  }).format(parseDbTimestamp(dateStr));
 }
 
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>, searchParams: Promise<{ print?: string }> }) {

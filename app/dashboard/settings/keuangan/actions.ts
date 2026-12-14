@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
-import { isOwnerLike } from "@/lib/roles";
+import { canViewFinancials } from "@/lib/roles";
 
 export async function saveFinanceSettings(params: {
   modal_awal: number;
@@ -21,8 +21,8 @@ export async function saveFinanceSettings(params: {
     .select("level")
     .eq("username", user.email?.split("@")[0])
     .single();
-  if (!pengguna || !isOwnerLike(pengguna.level))
-    return { error: "Forbidden" };
+  if (!pengguna || !canViewFinancials(pengguna.level))
+    return { error: "Akses ditolak — hanya Admin Keuangan/OWNER" };
 
   const { data: existing } = await supabase.from("pengaturan_keuangan").select("id").maybeSingle();
 

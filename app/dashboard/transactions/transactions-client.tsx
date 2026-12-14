@@ -8,6 +8,7 @@ import DataTable, { type Column, type FilterDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { parseDbTimestamp } from "@/lib/datetime";
 import Link from "next/link";
 import { NavLinkPending } from "@/components/nav-link-pending";
 import { voidTransaction, getTransactionDetails, updatePaymentMethod } from "./actions";
@@ -27,13 +28,14 @@ function formatIDR(n: number) {
 }
 
 function formatDate(dateStr: string) {
-  const date = new Date(dateStr);
+  const date = parseDbTimestamp(dateStr);
   return new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Jakarta",
   }).format(date);
 }
 

@@ -15,6 +15,7 @@ const ADMIN_OPERASIONAL_ALLOWED = [
   "/dashboard/inventory/stock-in/history",
   "/dashboard/inventory/stock-in/retur",
   "/dashboard/inventory/stock-in/retur/history",
+  "/dashboard/inventory/pindah-barang",
   "/dashboard/reports",
   "/dashboard/settings",
   "/dashboard/support",
@@ -36,7 +37,9 @@ const ADMIN_KEUANGAN_ALLOWED = [
   "/dashboard/laporan/analisis-produk",
   "/dashboard/keuangan/arus-kas",
   "/dashboard/keuangan/kas-admin",
+  "/dashboard/keuangan/pengeluaran",
   "/dashboard/laporan-kasir",
+  "/dashboard/settings/keuangan",
   "/dashboard/label-generator",
   "/dashboard/product-label",
 ];
