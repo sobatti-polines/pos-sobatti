@@ -1,9 +1,11 @@
+import { requireStockOpnameOwner } from "@/lib/stock-opname-access";
 import { fetchLaporanStokOpname } from "./actions";
 import LaporanStokOpnameClient from "./page-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function LaporanStokOpnamePage() {
+  await requireStockOpnameOwner();
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
     .toISOString()

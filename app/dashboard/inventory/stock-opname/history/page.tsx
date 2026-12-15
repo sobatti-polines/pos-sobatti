@@ -1,9 +1,9 @@
-import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { requireStockOpnameOwner } from "@/lib/stock-opname-access";
 import OpnameHistoryClient from "./history-client";
 
 export default async function StockOpnameHistoryPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireStockOpnameOwner();
 
   const rawSesi = await fetchAllRows(supabase, (db, from, to) =>
     db
@@ -26,6 +26,9 @@ export default async function StockOpnameHistoryPage() {
           stok_sistem,
           stok_fisik,
           selisih,
+          stok_sistem_gudang,
+          stok_fisik_gudang,
+          selisih_gudang,
           klasifikasi,
           harga_pokok_snap,
           keterangan,

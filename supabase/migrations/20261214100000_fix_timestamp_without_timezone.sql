@@ -14,7 +14,9 @@
 --      timestamptz. Nilai lama dibaca sebagai UTC (AT TIME ZONE 'UTC'),
 --      jadi SELURUH data lama langsung benar tanpa koreksi manual.
 --   2. Default tetap now(), sehingga data baru menyimpan instant yang benar.
---   3. View v_katalog_publik.updated_at ikut membaik karena membaca produk.updated_at.
+--   3. View publik yang membaca kolom tersebut (mis. v_katalog_publik) otomatis
+--      disimpan definisinya, di-drop, lalu dibuat ulang setelah ALTER. Tanpa itu
+--      Postgres menolak: "cannot alter type of a column used by a view or rule".
 --
 -- Yang TIDAK diubah di sini (bukan UTC, sengaja jam dinding WIB):
 --   - transaksi_keluar.tgl_transaksi
@@ -25,6 +27,8 @@
 --   RPC get_dashboard_summary, dan fungsi absensi. Lihat bagian TAHAP 2 di bawah.
 --
 -- Aman dijalankan berulang (idempoten). Tidak mengubah stok/kas/AVCO.
+
+BEGIN;
 
 -- ------------------------------------------------------------------
 -- 1. CEK SEBELUM: kolom tanpa zona + contoh data
@@ -41,7 +45,136 @@ ORDER BY id DESC
 LIMIT 3;
 
 -- ------------------------------------------------------------------
--- 2. UBAH SEMUA KOLOM INSTANT (UTC -> timestamptz)
+-- 2. SIMPAN & DROP VIEW YANG BERGANTUNG PADA KOLOM TARGET
+--    (definisi, owner, komentar, opsi, dan grant disimpan untuk dipulihkan)
+-- ------------------------------------------------------------------
+DROP TABLE IF EXISTS pg_temp.view_backup;
+CREATE TEMP TABLE view_backup (
+  oid        oid PRIMARY KEY,
+  relkind    "char",
+  relname    name,
+  viewdef    text,
+  owner      name,
+  comment    text,
+  reloptions text[],
+  relacl     aclitem[]
+) ON COMMIT DROP;
+
+DROP TABLE IF EXISTS pg_temp.dep_oid;
+CREATE TEMP TABLE dep_oid (oid oid PRIMARY KEY) ON COMMIT DROP;
+
+-- View/materialized view publik yang langsung membaca kolom target.
+INSERT INTO dep_oid (oid)
+SELECT DISTINCT rw.ev_class
+FROM pg_depend d
+JOIN pg_rewrite rw ON rw.oid = d.objid
+JOIN pg_class tc ON tc.oid = d.refobjid
+JOIN pg_attribute ta ON ta.attrelid = tc.oid AND ta.attnum = d.refobjsubid
+JOIN pg_class c ON c.oid = rw.ev_class
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE d.classid = 'pg_rewrite'::regclass
+  AND d.refclassid = 'pg_class'::regclass
+  AND n.nspname = 'public'
+  AND c.relkind IN ('v', 'm')
+  AND tc.relnamespace = 'public'::regnamespace
+  AND EXISTS (
+    SELECT 1
+    FROM (VALUES
+      ('absensi',           'created_at'),
+      ('barang_masuk',      'created_at'),
+      ('pelanggan',         'created_at'),
+      ('pengaturan',        'updated_at'),
+      ('pengguna',          'created_at'),
+      ('produk',            'created_at'),
+      ('produk',            'updated_at'),
+      ('stok_opname',       'created_at'),
+      ('supplier',          'created_at'),
+      ('transaksi_keluar',  'created_at')
+    ) AS t(tbl, col)
+    WHERE t.tbl = tc.relname
+      AND t.col = ta.attname
+  );
+
+-- View yang membaca view di atas (berlapis) ikut dikumpulkan.
+DO $$
+DECLARE
+  v_added integer;
+BEGIN
+  LOOP
+    INSERT INTO dep_oid (oid)
+    SELECT DISTINCT rw.ev_class
+    FROM pg_depend d
+    JOIN pg_rewrite rw ON rw.oid = d.objid
+    JOIN pg_class c ON c.oid = rw.ev_class
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE d.classid = 'pg_rewrite'::regclass
+      AND d.refclassid = 'pg_class'::regclass
+      AND n.nspname = 'public'
+      AND c.relkind IN ('v', 'm')
+      AND d.refobjid IN (SELECT oid FROM dep_oid)
+    ON CONFLICT DO NOTHING;
+
+    GET DIAGNOSTICS v_added = ROW_COUNT;
+    EXIT WHEN v_added = 0;
+  END LOOP;
+END $$;
+
+INSERT INTO view_backup (oid, relkind, relname, viewdef, owner, comment, reloptions, relacl)
+SELECT
+  c.oid,
+  c.relkind,
+  c.relname,
+  pg_get_viewdef(c.oid, true),
+  pg_get_userbyid(c.relowner),
+  obj_description(c.oid, 'pg_class'),
+  c.reloptions,
+  c.relacl
+FROM pg_class c
+WHERE c.oid IN (SELECT oid FROM dep_oid);
+
+-- Drop berurutan: view paling luar (yang dipakai view lain) di-drop dulu.
+DROP TABLE IF EXISTS pg_temp.pending_drop;
+CREATE TEMP TABLE pending_drop (
+  oid oid PRIMARY KEY, relkind "char", relname name
+) ON COMMIT DROP;
+
+INSERT INTO pending_drop
+SELECT oid, relkind, relname FROM view_backup;
+
+DO $$
+DECLARE
+  r record;
+BEGIN
+  LOOP
+    SELECT p.* INTO r
+    FROM pending_drop p
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM pg_depend d
+      JOIN pg_rewrite rw ON rw.oid = d.objid
+      WHERE d.classid = 'pg_rewrite'::regclass
+        AND d.refclassid = 'pg_class'::regclass
+        AND d.refobjid = p.oid
+        AND rw.ev_class <> p.oid
+        AND rw.ev_class IN (SELECT oid FROM pending_drop)
+    )
+    LIMIT 1;
+
+    EXIT WHEN NOT FOUND;
+
+    EXECUTE format(
+      'DROP %s public.%I',
+      CASE r.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END,
+      r.relname
+    );
+    RAISE NOTICE 'Drop sementara: public.%', r.relname;
+
+    DELETE FROM pending_drop WHERE oid = r.oid;
+  END LOOP;
+END $$;
+
+-- ------------------------------------------------------------------
+-- 3. UBAH SEMUA KOLOM INSTANT (UTC -> timestamptz)
 -- ------------------------------------------------------------------
 DO $$
 DECLARE
@@ -81,11 +214,103 @@ BEGIN
   END LOOP;
 END $$;
 
+-- ------------------------------------------------------------------
+-- 4. BUAT ULANG VIEW YANG TADI DI-DROP
+-- ------------------------------------------------------------------
+-- Buat ulang berurutan: view dasar dulu, lalu view yang membaca view tersebut.
+DROP TABLE IF EXISTS pg_temp.pending_create;
+CREATE TEMP TABLE pending_create (oid oid PRIMARY KEY) ON COMMIT DROP;
+
+INSERT INTO pending_create SELECT oid FROM view_backup;
+
+DO $$
+DECLARE
+  b record;
+  g record;
+  v_kind text;
+BEGIN
+  LOOP
+    SELECT vb.* INTO b
+    FROM view_backup vb
+    WHERE vb.oid IN (SELECT oid FROM pending_create)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend d
+        JOIN pg_rewrite rw ON rw.oid = d.objid
+        WHERE d.classid = 'pg_rewrite'::regclass
+          AND d.refclassid = 'pg_class'::regclass
+          AND rw.ev_class = vb.oid
+          AND d.refobjid <> vb.oid
+          AND d.refobjid IN (SELECT oid FROM pending_create)
+      )
+    LIMIT 1;
+
+    EXIT WHEN NOT FOUND;
+
+    v_kind := CASE b.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END;
+
+    EXECUTE format(
+      'CREATE %s public.%I AS %s',
+      v_kind, b.relname, rtrim(b.viewdef, E' \n\r\t;')
+    );
+
+    EXECUTE format('ALTER %s public.%I OWNER TO %I', v_kind, b.relname, b.owner);
+
+    IF b.reloptions IS NOT NULL THEN
+      EXECUTE format(
+        'ALTER %s public.%I SET (%s)',
+        v_kind, b.relname, array_to_string(b.reloptions, ', ')
+      );
+    END IF;
+
+    IF b.comment IS NOT NULL THEN
+      EXECUTE format(
+        'COMMENT ON %s public.%I IS %L',
+        v_kind, b.relname, b.comment
+      );
+    END IF;
+
+    -- Supabase punya ALTER DEFAULT PRIVILEGES: view baru otomatis dapat
+    -- hak penuh (INSERT/UPDATE/DELETE) untuk anon/authenticated/service_role.
+    -- View tidak butuh itu. Cabut semua, lalu beri SELECT saja.
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC', b.relname);
+    FOR g IN
+      SELECT rolname FROM pg_roles
+      WHERE rolname IN ('anon', 'authenticated', 'service_role')
+    LOOP
+      EXECUTE format('REVOKE ALL ON public.%I FROM %I', b.relname, g.rolname);
+    END LOOP;
+
+    FOR g IN
+      SELECT
+        CASE WHEN x.grantee = 0 THEN 'PUBLIC'
+             ELSE quote_ident(pg_get_userbyid(x.grantee)) END AS who,
+        x.privilege_type AS priv
+      FROM aclexplode(b.relacl) x
+      -- View hanya bisa diberi SELECT. Baris hak milik owner dilewati
+      -- karena owner otomatis punya semua hak.
+      WHERE x.privilege_type = 'SELECT'
+    LOOP
+      EXECUTE format('GRANT %s ON public.%I TO %s', g.priv, b.relname, g.who);
+    END LOOP;
+
+    IF b.relkind = 'm' THEN
+      EXECUTE format('REFRESH MATERIALIZED VIEW public.%I', b.relname);
+    END IF;
+
+    RAISE NOTICE 'Dibuat ulang: public.%', b.relname;
+
+    DELETE FROM pending_create WHERE oid = b.oid;
+  END LOOP;
+END $$;
+
 -- Supabase/PostgREST: muat ulang cache skema agar tipe baru terbaca.
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ------------------------------------------------------------------
--- 3. CEK SESUDAH
+-- 5. CEK SESUDAH
 --    Seharusnya hanya 3 kolom yang tersisa tanpa zona:
 --    absensi.jam_masuk, absensi.jam_pulang, transaksi_keluar.tgl_transaksi.
 -- ------------------------------------------------------------------
@@ -102,6 +327,18 @@ ORDER BY id DESC
 LIMIT 3;
 
 SELECT now() AT TIME ZONE 'Asia/Jakarta' AS jam_wib_sekarang;
+
+-- View harus hidup lagi dan tetap terbaca publik.
+SELECT count(*) AS jumlah_baris_katalog FROM public.v_katalog_publik;
+
+SELECT c.relname AS view_name,
+       pg_get_userbyid(c.relowner) AS owner,
+       array_to_string(c.relacl, ' | ') AS hak_akses
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('v', 'm')
+ORDER BY c.relname;
 
 -- ------------------------------------------------------------------
 -- TAHAP 2 (BELUM DIJALANKAN — butuh perubahan kode & RPC dulu)

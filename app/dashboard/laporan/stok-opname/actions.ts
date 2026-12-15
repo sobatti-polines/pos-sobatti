@@ -66,6 +66,7 @@ export async function fetchLaporanStokOpname(filters: {
       stok_opname(
         id,
         selisih,
+        selisih_gudang,
         klasifikasi,
         harga_pokok_snap
       )
@@ -126,7 +127,8 @@ export async function fetchLaporanStokOpname(filters: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const items = (s as any).stok_opname ?? [];
     for (const item of items) {
-      const nilai = (item.selisih ?? 0) * (item.harga_pokok_snap ?? 0);
+      const totalSelisih = (item.selisih ?? 0) + (item.selisih_gudang ?? 0);
+      const nilai = totalSelisih * (item.harga_pokok_snap ?? 0);
       if (nilai < 0) totalDefisit += nilai;
       else if (nilai > 0) totalSurplus += nilai;
     }

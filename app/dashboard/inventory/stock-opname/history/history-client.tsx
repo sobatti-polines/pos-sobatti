@@ -37,6 +37,9 @@ interface OpnameItem {
   stok_sistem: number;
   stok_fisik: number;
   selisih: number;
+  stok_sistem_gudang: number | null;
+  stok_fisik_gudang: number | null;
+  selisih_gudang: number | null;
   klasifikasi: string | null;
   harga_pokok_snap: number | null;
   keterangan: string | null;
@@ -98,6 +101,7 @@ function SesiAccordion({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   // Penanda proses untuk export & cetak template per sesi, supaya klik langsung
   // terlihat responsnya (pekerjaan ini menyusun PDF di main thread).
   const [sibuk, setSibuk] = useState(false);
@@ -170,7 +174,7 @@ function SesiAccordion({
             </Link>
             <button
               type="button"
-              onClick={handleCancel}
+              onClick={() => setConfirmCancel(true)}
               disabled={cancelling}
               className="flex items-center gap-1 h-7 px-3 rounded-full text-[11px] font-medium text-destructive bg-destructive/10 hover:bg-destructive/20 transition-colors disabled:opacity-50"
             >
@@ -205,9 +209,9 @@ function SesiAccordion({
                   <tr className="border-b border-border/60 bg-muted/40">
                     <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">#</th>
                     <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-left px-3">Produk</th>
-                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Sistem</th>
-                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Fisik</th>
-                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Selisih</th>
+                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Sistem (Disp/Gdg)</th>
+                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Fisik (Disp/Gdg)</th>
+                    <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Selisih (Disp/Gdg)</th>
                     <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-center px-3">Klasifikasi</th>
                     <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-left px-3">Keterangan</th>
                   </tr>
@@ -217,20 +221,41 @@ function SesiAccordion({
                     <tr key={item.id} className="border-b border-border/30 hover:bg-muted/10 transition-colors">
                       <td className="text-center text-sm text-muted-foreground tabular-nums px-3 py-2">{idx + 1}</td>
                       <td className="text-sm text-foreground px-3 py-2">{item.produk?.nama_produk || "Produk dihapus"}</td>
-                      <td className="text-sm text-center tabular-nums px-3 py-2">{item.stok_sistem}</td>
-                      <td className="text-sm text-center tabular-nums px-3 py-2 font-medium">{item.stok_fisik}</td>
+                      <td className="text-sm text-center tabular-nums px-3 py-2">
+                        {item.stok_sistem} / {item.stok_sistem_gudang ?? 0}
+                      </td>
+                      <td className="text-sm text-center tabular-nums px-3 py-2 font-medium">
+                        {item.stok_fisik} / {item.stok_fisik_gudang ?? 0}
+                      </td>
                       <td className="text-center px-3 py-2">
-                        <span
-                          className={`tabular-nums font-semibold px-2 py-0.5 rounded-full text-[12px] ${
-                            item.selisih > 0
-                              ? "bg-emerald-50 text-emerald-600"
-                              : item.selisih < 0
-                              ? "bg-destructive/10 text-destructive"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {item.selisih > 0 ? `+${item.selisih}` : item.selisih}
-                        </span>
+                        <div className="flex items-center justify-center gap-1">
+                          <span
+                            title="Selisih Display"
+                            className={`tabular-nums font-semibold px-2 py-0.5 rounded-full text-[12px] ${
+                              item.selisih > 0
+                                ? "bg-emerald-50 text-emerald-600"
+                                : item.selisih < 0
+                                ? "bg-destructive/10 text-destructive"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {item.selisih > 0 ? `+${item.selisih}` : item.selisih}
+                          </span>
+                          <span
+                            title="Selisih Gudang"
+                            className={`tabular-nums font-semibold px-2 py-0.5 rounded-full text-[12px] ${
+                              (item.selisih_gudang ?? 0) > 0
+                                ? "bg-emerald-50 text-emerald-600"
+                                : (item.selisih_gudang ?? 0) < 0
+                                ? "bg-destructive/10 text-destructive"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {(item.selisih_gudang ?? 0) > 0
+                              ? `+${item.selisih_gudang}`
+                              : item.selisih_gudang ?? 0}
+                          </span>
+                        </div>
                       </td>
                       <td className="text-sm text-center px-3 py-2">{item.klasifikasi || "-"}</td>
                       <td className="text-sm text-muted-foreground italic px-3 py-2">{item.keterangan || "-"}</td>
@@ -287,6 +312,42 @@ function SesiAccordion({
                 onExportPDF={() => jalankanSibuk(onExportPDF)}
                 isLoading={sibuk}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-xl p-6 max-w-md w-full mx-4">
+            <h3 className="text-base font-medium text-foreground mb-2">Hapus Sesi Draft?</h3>
+            <p className="text-sm text-muted-foreground mb-6">
+              Sesi <strong>{sesi.no_sesi}</strong> beserta semua item draft akan dihapus.
+              Stok produk tidak berubah. Tindakan ini tidak bisa dibatalkan.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmCancel(false)}
+                disabled={cancelling}
+                className="rounded-full"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={async () => {
+                  setConfirmCancel(false);
+                  await handleCancel();
+                }}
+                disabled={cancelling}
+                className="rounded-full"
+              >
+                {cancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                Ya, Hapus
+              </Button>
             </div>
           </div>
         </div>
@@ -426,13 +487,27 @@ export default function OpnameHistoryClient({
   };
 
   const handleExportSesiCSV = async (sesi: SesiRecord) => {
-    const headers = ["#", "Produk", "Stok Sistem", "Stok Fisik", "Selisih", "Klasifikasi", "Keterangan"];
+    const headers = [
+      "#",
+      "Produk",
+      "Stok Sistem Display",
+      "Stok Sistem Gudang",
+      "Stok Fisik Display",
+      "Stok Fisik Gudang",
+      "Selisih Display",
+      "Selisih Gudang",
+      "Klasifikasi",
+      "Keterangan",
+    ];
     const rows = (sesi.stok_opname ?? []).map((item, idx) => [
       idx + 1,
       item.produk?.nama_produk || "Produk dihapus",
       item.stok_sistem,
+      item.stok_sistem_gudang ?? 0,
       item.stok_fisik,
+      item.stok_fisik_gudang ?? 0,
       item.selisih,
+      item.selisih_gudang ?? 0,
       item.klasifikasi || "-",
       item.keterangan || "-",
     ]);
@@ -440,13 +515,26 @@ export default function OpnameHistoryClient({
   };
 
   const handleExportSesiPDF = async (sesi: SesiRecord) => {
-    const headers = ["#", "Produk", "Stok Sistem", "Stok Fisik", "Selisih", "Klasifikasi"];
+    const headers = [
+      "#",
+      "Produk",
+      "Sistem Disp",
+      "Sistem Gdg",
+      "Fisik Disp",
+      "Fisik Gdg",
+      "Selisih Disp",
+      "Selisih Gdg",
+      "Klasifikasi",
+    ];
     const rows = (sesi.stok_opname ?? []).map((item, idx) => [
       idx + 1,
       item.produk?.nama_produk || "Produk dihapus",
       item.stok_sistem,
+      item.stok_sistem_gudang ?? 0,
       item.stok_fisik,
+      item.stok_fisik_gudang ?? 0,
       item.selisih,
+      item.selisih_gudang ?? 0,
       item.klasifikasi || "-",
     ]);
     await exportToPDF(

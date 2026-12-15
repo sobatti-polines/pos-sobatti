@@ -78,6 +78,7 @@ interface Product {
   stok_gudang: number | null;
   barcode: string | null;
   sku?: string | null;
+  harga_pokok_avco?: number | null;
   lokasi_area: { nama: string } | null;
 }
 
@@ -175,7 +176,8 @@ function ProductCombo({
       .filter(
         (p) =>
           p.nama_produk.toLowerCase().includes(q) ||
-          p.barcode?.toLowerCase().includes(q)
+          p.barcode?.toLowerCase().includes(q) ||
+          p.sku?.toLowerCase().includes(q)
       )
       .slice(0, 80);
   }, [searchText, products]);
@@ -199,7 +201,9 @@ function ProductCombo({
     if (e.key === "Enter") {
       e.preventDefault();
       if (searchText) {
-        const exactMatch = products.find((p) => p.barcode === searchText);
+        const exactMatch = products.find(
+          (p) => p.barcode === searchText || p.sku === searchText
+        );
         if (exactMatch) {
           selectProduct(exactMatch);
           return;
@@ -272,7 +276,7 @@ function ProductCombo({
             >
               <span className="truncate">{p.nama_produk}</span>
               <span className="text-[11px] text-muted-foreground tabular-nums shrink-0 flex flex-col items-end gap-0">
-                <span>Stok: {(p.stok ?? 0) + (p.stok_gudang ?? 0)}</span>
+                <span>Disp: {p.stok ?? 0} / Gdg: {p.stok_gudang ?? 0}</span>
                 {p.lokasi_area?.nama && <span className="text-[10px]">{p.lokasi_area.nama}</span>}
               </span>
             </button>
@@ -389,27 +393,31 @@ interface Step2Item {
 function Step2({
   sesi,
   products,
-  initialItems,
+  items,
+  setItems,
   onBack,
   onReview,
   onCancel,
 }: {
   sesi: SesiInfo;
   products: Product[];
-  initialItems: Step2Item[];
+  items: Step2Item[];
+  setItems: React.Dispatch<React.SetStateAction<Step2Item[]>>;
   onBack: () => void;
   onReview: () => void;
   onCancel: () => void;
 }) {
-  const [items, setItems] = useState<Step2Item[]>(initialItems);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [serverError, setServerError] = useState("");
   const [success, setSuccess] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const addItem = () => {
+    setDirty(true);
     setItems((prev) => [
       ...prev,
       { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "" },
@@ -417,74 +425,173 @@ function Step2({
   };
 
   const removeItem = (idx: number) => {
+    setDirty(true);
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateItem = (idx: number, field: keyof Step2Item, value: number | string) => {
+    setDirty(true);
     setItems((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
     );
   };
 
+  // Tambah semua produk dengan fisik = stok sistem. Operator cukup mengubah
+  // baris yang memang berbeda hasil hitungannya.
+  const tambahSemuaProduk = () => {
+    setDirty(true);
+    setItems((prev) => {
+      const sudahAda = new Set(prev.filter((i) => i.id_produk > 0).map((i) => i.id_produk));
+      const baru = products
+        .filter((p) => !sudahAda.has(p.id))
+        .map((p) => ({
+          id_produk: p.id,
+          stok_sistem: p.stok ?? 0,
+          stok_sistem_gudang: p.stok_gudang ?? 0,
+          stok_fisik: p.stok ?? 0,
+          stok_fisik_gudang: p.stok_gudang ?? 0,
+          klasifikasi: "",
+          keterangan: "",
+        }));
+      // Buang baris kosong (id_produk = 0) agar daftar rapi.
+      return [...prev.filter((i) => i.id_produk > 0), ...baru];
+    });
+  };
+
   const handleProductSelect = useCallback(
     (idx: number, product: Product) => {
-      setItems((prev) =>
-        prev.map((item, i) =>
+      setServerError("");
+      setDirty(true);
+      setItems((prev) => {
+        const sudahAda = prev.some((it, i) => i !== idx && it.id_produk === product.id);
+        if (sudahAda) {
+          setServerError(`Produk "${product.nama_produk}" sudah ada di daftar`);
+          return prev;
+        }
+        return prev.map((item, i) =>
           i === idx
-            ? { ...item, id_produk: product.id, stok_sistem: product.stok ?? 0, stok_sistem_gudang: product.stok_gudang ?? 0 }
+            ? {
+                ...item,
+                id_produk: product.id,
+                stok_sistem: product.stok ?? 0,
+                stok_sistem_gudang: product.stok_gudang ?? 0,
+                // Fisik awal mengikuti stok sistem; owner cukup mengubah yang beda.
+                stok_fisik: product.stok ?? 0,
+                stok_fisik_gudang: product.stok_gudang ?? 0,
+              }
             : item
-        )
-      );
+        );
+      });
     },
-    []
+    [setItems]
   );
 
   const handleRefresh = async () => {
     setLoading(true);
     setServerError("");
+    // Simpan item dulu agar baris yang sudah diinput masuk ke draft sebelum snapshot dihitung ulang.
+    const validItems = items.filter((i) => i.id_produk > 0);
+    if (validItems.length > 0) {
+      const saveRes = await saveOpnameDraft({
+        id_sesi: sesi.id,
+        items: validItems.map((i) => ({
+          id_produk: i.id_produk,
+          stok_fisik: i.stok_fisik,
+          stok_fisik_gudang: i.stok_fisik_gudang,
+          klasifikasi: i.klasifikasi || null,
+          keterangan: i.keterangan,
+        })),
+      });
+      if (saveRes?.error) {
+        setServerError(saveRes.error);
+        setLoading(false);
+        return;
+      }
+    }
     const res = await refreshSnapshot(sesi.id);
     if (res?.error) {
       setServerError(res.error);
     } else {
-      // Re-fetch stok from products
+      const snaps = res.snapshots ?? {};
       setItems((prev) =>
         prev.map((item) => {
-          const p = products.find((pp) => pp.id === item.id_produk);
-          return p ? { ...item, stok_sistem: p.stok ?? 0, stok_sistem_gudang: p.stok_gudang ?? 0 } : item;
+          const s = snaps[String(item.id_produk)];
+          return s
+            ? { ...item, stok_sistem: s.stok, stok_sistem_gudang: s.stok_gudang }
+            : item;
         })
       );
+      setDirty(false);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 2000);
     }
     setLoading(false);
   };
 
-  const handleSaveDraft = async () => {
-    setSaving(true);
-    setServerError("");
-    const validItems = items.filter((i) => i.id_produk > 0);
-    if (validItems.length === 0) {
-      setServerError("Tidak ada produk yang dipilih");
-      setSaving(false);
-      return;
-    }
-    const res = await saveOpnameDraft({
-      id_sesi: sesi.id,
-      items: validItems.map((i) => ({
+  const buildPayload = (list: Step2Item[]) =>
+    list
+      .filter((i) => i.id_produk > 0)
+      .map((i) => ({
         id_produk: i.id_produk,
         stok_fisik: i.stok_fisik,
         stok_fisik_gudang: i.stok_fisik_gudang,
         klasifikasi: i.klasifikasi || null,
         keterangan: i.keterangan,
-      })),
-    });
+      }));
+
+  const validasiLokal = (validItems: Step2Item[]): string | null => {
+    if (validItems.length === 0) return "Tidak ada produk yang dipilih";
+    const seen = new Set<number>();
+    for (const it of validItems) {
+      if (seen.has(it.id_produk)) return "Ada produk yang sama lebih dari satu baris";
+      seen.add(it.id_produk);
+      if (!Number.isFinite(it.stok_fisik) || it.stok_fisik < 0) return "Fisik Display tidak boleh negatif";
+      if (!Number.isFinite(it.stok_fisik_gudang) || it.stok_fisik_gudang < 0) return "Fisik Gudang tidak boleh negatif";
+    }
+    return null;
+  };
+
+  const handleSaveDraft = async () => {
+    setSaving(true);
+    setServerError("");
+    const validItems = items.filter((i) => i.id_produk > 0);
+    const errLokal = validasiLokal(validItems);
+    if (errLokal) {
+      setServerError(errLokal);
+      setSaving(false);
+      return;
+    }
+    const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
     if (res?.error) {
       setServerError(res.error);
     } else {
+      setDirty(false);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 2000);
     }
     setSaving(false);
+  };
+
+  const handleReview = async () => {
+    setSaving(true);
+    setServerError("");
+    const validItems = items.filter((i) => i.id_produk > 0);
+    const errLokal = validasiLokal(validItems);
+    if (errLokal) {
+      setServerError(errLokal);
+      setSaving(false);
+      return;
+    }
+    // Wajib simpan dulu: apply di server membaca data dari database, bukan dari layar.
+    const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
+    if (res?.error) {
+      setServerError(res.error);
+      setSaving(false);
+      return;
+    }
+    setDirty(false);
+    setSaving(false);
+    onReview();
   };
 
   const handleCancel = async () => {
@@ -563,6 +670,12 @@ function Step2({
 
   const handleImportCSV = async (rows: Record<string, string>[]) => {
     let added = 0;
+    let skipped = 0;
+    const existingIds = new Set(
+      items.filter((i) => i.id_produk > 0).map((i) => i.id_produk)
+    );
+    const newRows: Step2Item[] = [];
+
     for (const r of rows) {
       const code = (
         r["SKU / Barcode"] ||
@@ -573,8 +686,19 @@ function Step2({
       )
         .trim()
         .toLowerCase();
-      const stokFisikNum = parseFloat(r["Fisik Display"] || r["stok_fisik"] || "0");
-      const stokFisikGudangNum = parseFloat(r["Fisik Gudang"] || r["stok_fisik_gudang"] || "0");
+      const rawFisik = (
+        r["Fisik Display"] ??
+        r["Stok Fisik"] ??
+        r["stok_fisik"] ??
+        ""
+      ).trim();
+      const rawFisikGudang = (
+        r["Fisik Gudang"] ??
+        r["stok_fisik_gudang"] ??
+        ""
+      ).trim();
+      const stokFisikNum = parseFloat(rawFisik || "0");
+      const stokFisikGudangNum = parseFloat(rawFisikGudang || "0");
       const ket = (r["Keterangan"] || r["keterangan"] || "").trim();
       if (!code) continue;
 
@@ -586,29 +710,57 @@ function Step2({
           p.nama_produk.toLowerCase().includes(code)
       );
 
-      if (matched) {
-        setItems((prev) => [
-          ...prev,
-          {
-            id_produk: matched.id,
-            stok_sistem: matched.stok ?? 0,
-            stok_sistem_gudang: matched.stok_gudang ?? 0,
-            stok_fisik: isNaN(stokFisikNum) ? 0 : stokFisikNum,
-            stok_fisik_gudang: isNaN(stokFisikGudangNum) ? 0 : stokFisikGudangNum,
-            klasifikasi: "",
-            keterangan: ket,
-          },
-        ]);
-        added++;
+      if (!matched) {
+        skipped++;
+        continue;
       }
+      if (existingIds.has(matched.id)) {
+        skipped++;
+        continue;
+      }
+      existingIds.add(matched.id);
+      // Kolom kosong = fisik sama dengan stok sistem, bukan 0.
+      const fisikDisplay =
+        rawFisik === "" || isNaN(stokFisikNum) ? matched.stok ?? 0 : stokFisikNum;
+      const fisikGudang =
+        rawFisikGudang === "" || isNaN(stokFisikGudangNum)
+          ? matched.stok_gudang ?? 0
+          : stokFisikGudangNum;
+      newRows.push({
+        id_produk: matched.id,
+        stok_sistem: matched.stok ?? 0,
+        stok_sistem_gudang: matched.stok_gudang ?? 0,
+        stok_fisik: fisikDisplay,
+        stok_fisik_gudang: fisikGudang,
+        klasifikasi: "",
+        keterangan: ket,
+      });
+      added++;
     }
-    return added > 0
-      ? { success: true, count: added, message: `${added} baris ditambahkan` }
-      : { error: "Tidak ada produk cocok" };
+
+    if (newRows.length > 0) {
+      setDirty(true);
+      setItems((prev) => {
+        const prevIds = new Set(prev.filter((i) => i.id_produk > 0).map((i) => i.id_produk));
+        return [...prev, ...newRows.filter((r) => !prevIds.has(r.id_produk))];
+      });
+    }
+
+    if (added === 0) return { error: "Tidak ada produk cocok" };
+    const skippedNote = skipped > 0 ? `, ${skipped} baris dilewati (duplikat/tidak cocok)` : "";
+    return {
+      success: true,
+      count: added,
+      message: `${added} baris ditambahkan${skippedNote}`,
+    };
   };
 
-  const totalSelisih = useMemo(
-    () => items.reduce((sum, i) => sum + ((i.stok_fisik || 0) - (i.stok_sistem || 0)) + ((i.stok_fisik_gudang || 0) - (i.stok_sistem_gudang || 0)), 0),
+  const totalSelisihDisplay = useMemo(
+    () => items.reduce((sum, i) => sum + ((i.stok_fisik || 0) - (i.stok_sistem || 0)), 0),
+    [items]
+  );
+  const totalSelisihGudang = useMemo(
+    () => items.reduce((sum, i) => sum + ((i.stok_fisik_gudang || 0) - (i.stok_sistem_gudang || 0)), 0),
     [items]
   );
 
@@ -688,7 +840,7 @@ function Step2({
             type="button"
             variant="destructive"
             size="sm"
-            onClick={handleCancel}
+            onClick={() => setConfirmCancel(true)}
             disabled={cancelling}
             className="rounded-full gap-1.5"
           >
@@ -713,6 +865,12 @@ function Step2({
         <div className="shrink-0 flex items-center gap-2 px-6 py-3 bg-emerald-50 text-emerald-700 text-sm border-b border-border">
           <Check className="w-4 h-4 shrink-0" />
           Berhasil disimpan
+        </div>
+      )}
+      {dirty && (
+        <div className="shrink-0 flex items-center gap-2 px-6 py-2 bg-amber-50 text-amber-700 text-xs border-b border-border">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          Ada perubahan belum disimpan. Klik Simpan Draft atau Review &amp; Terapkan.
         </div>
       )}
 
@@ -767,7 +925,7 @@ function Step2({
                         type="number"
                         min={0}
                         step="any"
-                        value={item.stok_fisik || ""}
+                        value={Number.isFinite(item.stok_fisik) ? item.stok_fisik : ""}
                         onChange={(e) => updateItem(idx, "stok_fisik", parseFloat(e.target.value) || 0)}
                         className={inputBase + " tabular-nums font-medium text-center w-16 px-1"}
                         title="Fisik Display"
@@ -777,7 +935,7 @@ function Step2({
                         type="number"
                         min={0}
                         step="any"
-                        value={item.stok_fisik_gudang || ""}
+                        value={Number.isFinite(item.stok_fisik_gudang) ? item.stok_fisik_gudang : ""}
                         onChange={(e) => updateItem(idx, "stok_fisik_gudang", parseFloat(e.target.value) || 0)}
                         className={inputBase + " tabular-nums font-medium text-center w-16 px-1"}
                         title="Fisik Gudang"
@@ -875,6 +1033,16 @@ function Step2({
             <Plus className="w-4 h-4 mr-1.5" />
             Tambah Baris
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full px-4 h-9 w-full md:w-auto"
+            onClick={tambahSemuaProduk}
+            disabled={products.length === 0}
+          >
+            <PackagePlus className="w-4 h-4 mr-1.5" />
+            Tambah Semua Produk
+          </Button>
         </div>
 
         <div className="flex flex-col md:flex-row md:items-center gap-3 md:gap-4 md:justify-end">
@@ -883,17 +1051,31 @@ function Step2({
             <p className="text-lg font-light tabular-nums text-foreground">{items.length}</p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Total Selisih</p>
+            <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Selisih Display</p>
             <p
               className={`text-lg font-light tabular-nums ${
-                totalSelisih > 0
+                totalSelisihDisplay > 0
                   ? "text-emerald-600"
-                  : totalSelisih < 0
+                  : totalSelisihDisplay < 0
                   ? "text-destructive"
                   : "text-foreground"
               }`}
             >
-              {totalSelisih > 0 ? `+${totalSelisih}` : totalSelisih}
+              {totalSelisihDisplay > 0 ? `+${totalSelisihDisplay}` : totalSelisihDisplay}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Selisih Gudang</p>
+            <p
+              className={`text-lg font-light tabular-nums ${
+                totalSelisihGudang > 0
+                  ? "text-emerald-600"
+                  : totalSelisihGudang < 0
+                  ? "text-destructive"
+                  : "text-foreground"
+              }`}
+            >
+              {totalSelisihGudang > 0 ? `+${totalSelisihGudang}` : totalSelisihGudang}
             </p>
           </div>
           <div className="flex gap-2">
@@ -911,10 +1093,13 @@ function Step2({
             </Button>
             <Button
               type="button"
-              onClick={onReview}
-              disabled={items.filter((i) => i.id_produk > 0).length === 0}
+              onClick={handleReview}
+              disabled={saving || items.filter((i) => i.id_produk > 0).length === 0}
               className="rounded-full px-5 h-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
+              {saving ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : null}
               Review & Terapkan
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
@@ -926,20 +1111,71 @@ function Step2({
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         title="Import Hasil Stok Opname dari CSV"
-        description="Unggah file Excel (.xlsx) atau CSV berisi hasil penghitungan fisik lapangan (SKU / Barcode, Stok Fisik, Keterangan)."
+        description="Unggah file Excel (.xlsx) atau CSV berisi hasil penghitungan fisik lapangan (SKU / Barcode, Fisik Display, Fisik Gudang, Keterangan). Kolom fisik yang dikosongkan dianggap sama dengan stok sistem."
         templateFilename="Template_Import_Stok_Opname"
-        templateHeaders={["SKU / Barcode", "Stok Fisik", "Keterangan"]}
+        templateHeaders={["SKU / Barcode", "Fisik Display", "Fisik Gudang", "Keterangan"]}
         sampleRows={[
-          ["SMN-GRS-50", "48", "2 zak rusak / bocor"],
-          ["PKU-KY-03", "18", "Hitungan fisik gudang"],
+          ["SMN-GRS-50", "48", "12", "2 zak rusak / bocor"],
+          ["PKU-KY-03", "18", "30", "Hitungan fisik lapangan"],
         ]}
         validateRow={(row) => {
           const code = (row["SKU / Barcode"] || row["Barcode"] || row["SKU"] || row["Nama Produk"] || "").trim();
           if (!code) return "SKU / Barcode wajib diisi";
+          const display = (row["Fisik Display"] ?? row["Stok Fisik"] ?? row["stok_fisik"] ?? "").trim();
+          const gudang = (row["Fisik Gudang"] ?? row["stok_fisik_gudang"] ?? "").trim();
+          if (display !== "" && (isNaN(parseFloat(display)) || parseFloat(display) < 0)) {
+            return "Fisik Display harus angka 0 atau lebih";
+          }
+          if (gudang !== "" && (isNaN(parseFloat(gudang)) || parseFloat(gudang) < 0)) {
+            return "Fisik Gudang harus angka 0 atau lebih";
+          }
           return null;
         }}
         onImport={handleImportCSV}
       />
+
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-destructive" />
+              </div>
+              <div>
+                <h3 className="text-base font-medium text-foreground">Batalkan Sesi?</h3>
+                <p className="text-sm text-muted-foreground">Sesi draft dan semua item akan dihapus. Stok produk tidak berubah.</p>
+              </div>
+            </div>
+            <p className="text-sm text-foreground mb-6">
+              Apakah Anda yakin ingin membatalkan sesi <strong>{sesi.no_sesi}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmCancel(false)}
+                disabled={cancelling}
+                className="rounded-full"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={async () => {
+                  setConfirmCancel(false);
+                  await handleCancel();
+                }}
+                disabled={cancelling}
+                className="rounded-full"
+              >
+                {cancelling ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Ya, Batalkan
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -964,6 +1200,18 @@ function Step3({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const belumKlasifikasi = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          i.id_produk > 0 &&
+          ((i.stok_fisik || 0) - (i.stok_sistem || 0) !== 0 ||
+            (i.stok_fisik_gudang || 0) - (i.stok_sistem_gudang || 0) !== 0) &&
+          !i.klasifikasi
+      ).length,
+    [items]
+  );
 
   const validItems = items.filter((i) => i.id_produk > 0);
 
@@ -973,7 +1221,7 @@ function Step3({
       const selisih = ((item.stok_fisik || 0) - (item.stok_sistem || 0)) + ((item.stok_fisik_gudang || 0) - (item.stok_sistem_gudang || 0));
       const selisihDisplay = (item.stok_fisik || 0) - (item.stok_sistem || 0);
       const selisihGudang = (item.stok_fisik_gudang || 0) - (item.stok_sistem_gudang || 0);
-      const hargaSnap = 0; // Will be fetched from DB on apply
+      const hargaSnap = p?.harga_pokok_avco ?? 0;
       const nilaiRp = selisih * hargaSnap;
       return {
         ...item,
@@ -1054,6 +1302,13 @@ function Step3({
       )}
 
       <div className="flex-1 overflow-auto p-6 space-y-6">
+        {belumKlasifikasi > 0 && (
+          <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 text-amber-700 text-sm border border-amber-200 rounded-xl">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ada {belumKlasifikasi} baris berselisih yang belum diberi klasifikasi. Anda tetap bisa menerapkan, tetapi klasifikasi disarankan untuk laporan.
+          </div>
+        )}
+
         {/* Ringkasan */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-background border border-border rounded-xl p-4">
@@ -1170,7 +1425,7 @@ function Step3({
         <Button
           type="button"
           variant="destructive"
-          onClick={handleBatalkan}
+          onClick={() => setConfirmCancel(true)}
           disabled={loading}
           className="rounded-full gap-1.5"
         >
@@ -1187,6 +1442,50 @@ function Step3({
           Terapkan Opname
         </Button>
       </div>
+
+      {/* Confirm Batalkan Dialog */}
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-destructive" />
+              </div>
+              <div>
+                <h3 className="text-base font-medium text-foreground">Batalkan Sesi?</h3>
+                <p className="text-sm text-muted-foreground">Sesi draft dan semua item akan dihapus. Stok produk tidak berubah.</p>
+              </div>
+            </div>
+            <p className="text-sm text-foreground mb-6">
+              Apakah Anda yakin ingin membatalkan sesi <strong>{sesi.no_sesi}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmCancel(false)}
+                disabled={loading}
+                className="rounded-full"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={async () => {
+                  setConfirmCancel(false);
+                  await handleBatalkan();
+                }}
+                disabled={loading}
+                className="rounded-full"
+              >
+                {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Ya, Batalkan
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirm Dialog */}
       {confirmOpen && (
@@ -1346,7 +1645,8 @@ export default function StockOpnameClient({
           <Step2
             sesi={sesi}
             products={products}
-            initialItems={items}
+            items={items}
+            setItems={setItems}
             onBack={() => setStep(1)}
             onReview={() => setStep(3)}
             onCancel={() => setStep(1)}
