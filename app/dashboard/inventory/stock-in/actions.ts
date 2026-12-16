@@ -41,6 +41,15 @@ const updateStockInSchema = z.object({
     .min(1, "Tanggal harus diisi")
     .refine((v) => !isNaN(new Date(v).getTime()), "Tanggal tidak valid"),
   no_surat: z.string().optional(),
+  no_nota: z.string().optional(),
+  tgl_nota: z
+    .string()
+    .optional()
+    .refine((v) => !v || !isNaN(new Date(v).getTime()), "Tanggal nota tidak valid"),
+  tgl_jatuh_tempo: z
+    .string()
+    .optional()
+    .refine((v) => !v || !isNaN(new Date(v).getTime()), "Tanggal jatuh tempo tidak valid"),
   keterangan: z.string().optional(),
 });
 
@@ -69,6 +78,15 @@ const stockInRowSchema = z.object({
   id_supplier: z.number().int().positive("Supplier harus dipilih"),
   keterangan: z.string().optional(),
   no_surat: z.string().optional(),
+  no_nota: z.string().optional(),
+  tgl_nota: z
+    .string()
+    .optional()
+    .refine((v) => !v || !isNaN(new Date(v).getTime()), "Tanggal nota tidak valid"),
+  tgl_jatuh_tempo: z
+    .string()
+    .optional()
+    .refine((v) => !v || !isNaN(new Date(v).getTime()), "Tanggal jatuh tempo tidak valid"),
 });
 
 export async function addStockIn(
@@ -142,6 +160,9 @@ export async function addStockIn(
         id_supplier: r.id_supplier,
         keterangan: r.keterangan || null,
         no_surat: r.no_surat?.trim() || null,
+        no_nota: r.no_nota?.trim() || null,
+        tgl_nota: r.tgl_nota?.trim() || null,
+        tgl_jatuh_tempo: r.tgl_jatuh_tempo?.trim() || null,
       })),
     }
   );
@@ -278,6 +299,8 @@ export async function getBarangMasukForRetur(
       tgl_masuk,
       status,
       no_surat,
+      no_nota,
+      tgl_nota,
       supplied_unit,
       supplied_qty,
       applied_conversion_ratio,
@@ -313,6 +336,8 @@ export async function getBarangMasukForRetur(
       id: bm.id,
       tgl_masuk: bm.tgl_masuk,
       no_surat: bm.no_surat,
+      no_nota: bm.no_nota,
+      tgl_nota: bm.tgl_nota,
       supplied_unit: bm.supplied_unit,
       supplied_qty: bm.supplied_qty,
       applied_conversion_ratio: bm.applied_conversion_ratio,
@@ -432,11 +457,11 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
     return { error: messages.join(". ") };
   }
 
-  const { id, tgl_masuk, no_surat, keterangan } = parsed.data;
+  const { id, tgl_masuk, no_surat, no_nota, tgl_nota, tgl_jatuh_tempo, keterangan } = parsed.data;
 
   const { data: existing, error: fetchError } = await supabase
     .from("barang_masuk")
-    .select("id, status, tgl_masuk, keterangan, no_surat")
+    .select("id, status, tgl_masuk, keterangan, no_surat, no_nota, tgl_nota, tgl_jatuh_tempo")
     .eq("id", id)
     .single();
 
@@ -455,6 +480,9 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
     .update({
       tgl_masuk,
       no_surat: no_surat?.trim() || null,
+      no_nota: no_nota?.trim() || null,
+      tgl_nota: tgl_nota?.trim() || null,
+      tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
       keterangan: keterangan?.trim() || null,
     })
     .eq("id", id);
@@ -475,22 +503,34 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
       data_lama: {
         tgl_masuk: existing.tgl_masuk,
         no_surat: existing.no_surat,
+        no_nota: existing.no_nota,
+        tgl_nota: existing.tgl_nota,
+        tgl_jatuh_tempo: existing.tgl_jatuh_tempo,
         keterangan: existing.keterangan,
       } as unknown as Record<string, unknown>,
       data_baru: {
         tgl_masuk,
         no_surat: no_surat?.trim() || null,
+        no_nota: no_nota?.trim() || null,
+        tgl_nota: tgl_nota?.trim() || null,
+        tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
         keterangan: keterangan?.trim() || null,
       } as unknown as Record<string, unknown>,
     }),
     data_lama: {
       tgl_masuk: existing.tgl_masuk,
       no_surat: existing.no_surat,
+      no_nota: existing.no_nota,
+      tgl_nota: existing.tgl_nota,
+      tgl_jatuh_tempo: existing.tgl_jatuh_tempo,
       keterangan: existing.keterangan,
     } as unknown as Record<string, unknown>,
     data_baru: {
       tgl_masuk,
       no_surat: no_surat?.trim() || null,
+      no_nota: no_nota?.trim() || null,
+      tgl_nota: tgl_nota?.trim() || null,
+      tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
       keterangan: keterangan?.trim() || null,
     } as unknown as Record<string, unknown>,
   });

@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { voidBarangMasuk, updateBarangMasuk } from "../actions";
-import { exportToCSV, exportToPDF, yieldToPaint } from "@/lib/export-utils";
+import { exportToCSV, exportGroupedToPDF, yieldToPaint } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
 
 function formatIDR(n: number) {
@@ -69,6 +69,9 @@ function formatDateTime(dateStr: string | null) {
 interface StockInHistoryRecord {
   id: number;
   tgl_masuk: string;
+  tgl_nota?: string | null;
+  tgl_jatuh_tempo?: string | null;
+  no_nota?: string | null;
   supplier: { id: number; nama_supplier: string } | null;
   produk: { nama_produk: string } | null;
   harga_beli: number;
@@ -115,7 +118,7 @@ export default function StockInHistoryClient({
   const [notice, setNotice] = useState<string | null>(null);
 
   const [editTarget, setEditTarget] = useState<StockInHistoryRecord | null>(null);
-  const [editForm, setEditForm] = useState({ tgl_masuk: "", no_surat: "", keterangan: "" });
+  const [editForm, setEditForm] = useState({ tgl_masuk: "", tgl_nota: "", tgl_jatuh_tempo: "", no_surat: "", no_nota: "", keterangan: "" });
   const [voidTarget, setVoidTarget] = useState<StockInHistoryRecord | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [pendingAction, setPendingAction] = useState<"edit" | "void" | null>(null);
@@ -129,7 +132,10 @@ export default function StockInHistoryClient({
     setError(null);
     setEditForm({
       tgl_masuk: (h.tgl_masuk || "").slice(0, 10),
+      tgl_nota: (h.tgl_nota || "").slice(0, 10),
+      tgl_jatuh_tempo: (h.tgl_jatuh_tempo || "").slice(0, 10),
       no_surat: h.no_surat || "",
+      no_nota: h.no_nota || "",
       keterangan: h.keterangan || "",
     });
     setEditTarget(h);
@@ -143,7 +149,10 @@ export default function StockInHistoryClient({
       const res = await updateBarangMasuk({
         id: editTarget.id,
         tgl_masuk: editForm.tgl_masuk,
+        tgl_nota: editForm.tgl_nota,
+        tgl_jatuh_tempo: editForm.tgl_jatuh_tempo,
         no_surat: editForm.no_surat,
+        no_nota: editForm.no_nota,
         keterangan: editForm.keterangan,
       });
       if (res.error) {
@@ -198,7 +207,8 @@ export default function StockInHistoryClient({
       result = result.filter(
         (h) =>
           h.produk?.nama_produk.toLowerCase().includes(q) ||
-          (h.no_surat ?? "").toLowerCase().includes(q)
+          (h.no_surat ?? "").toLowerCase().includes(q) ||
+          (h.no_nota ?? "").toLowerCase().includes(q)
       );
     }
 
@@ -249,47 +259,103 @@ export default function StockInHistoryClient({
   };
 
   const handleExportCSV = async () => {
-    const allHeaders = ["Tanggal", "No. Faktur", "Supplier", "Produk", "Satuan Suplai", "Qty Suplai", "Rasio", "Base Qty", "HPP/Pcs", "Total Biaya", "Jenis", "Status", "Keterangan"];
-    const headers = isOwner ? allHeaders : allHeaders.filter((_, i) => ![8, 9].includes(i));
-    const rows = filteredData.map(h => {
-      const row = [
-        formatDate(h.tgl_masuk),
-        h.no_surat || "",
-        h.supplier?.nama_supplier || "Umum",
-        h.produk?.nama_produk || "Produk dihapus",
-        h.supplied_unit || "-",
-        h.supplied_qty ?? "-",
-        h.applied_conversion_ratio ?? "-",
-        h.base_qty_added ?? h.jumlah,
-        h.base_cost_per_piece ?? h.harga_beli,
-        h.total_cost ?? h.total,
-        h.jenis_masuk === "BARU" ? "Barang Baru" : "Restock",
-        h.status || "AKTIF",
-        h.keterangan || "",
-      ];
-      return isOwner ? row : row.filter((_, i) => ![8, 9].includes(i));
-    });
+    const headers = [
+      "Tanggal Sampai",
+      "Tanggal Nota",
+      "Tanggal Jatuh Tempo",
+      "No. Faktur",
+      "No. Nota",
+      "Supplier",
+      "Produk",
+      "Satuan Suplai",
+      "Qty Suplai",
+      "Rasio",
+      "Base Qty",
+      ...(isOwner ? ["HPP/Pcs", "Total Biaya"] : []),
+      "Jenis",
+      "Status",
+      "Keterangan",
+    ];
+    const rows = filteredData.map(h => [
+      formatDate(h.tgl_masuk),
+      h.tgl_nota ? formatDate(h.tgl_nota) : "-",
+      h.tgl_jatuh_tempo ? formatDate(h.tgl_jatuh_tempo) : "-",
+      h.no_surat || "",
+      h.no_nota || "",
+      h.supplier?.nama_supplier || "Umum",
+      h.produk?.nama_produk || "Produk dihapus",
+      h.supplied_unit || "-",
+      h.supplied_qty ?? "-",
+      h.applied_conversion_ratio ?? "-",
+      h.base_qty_added ?? h.jumlah,
+      ...(isOwner ? [h.base_cost_per_piece ?? h.harga_beli, h.total_cost ?? h.total] : []),
+      h.jenis_masuk === "BARU" ? "Barang Baru" : "Restock",
+      h.status || "AKTIF",
+      h.keterangan || "",
+    ]);
     await exportToCSV(`Riwayat_Stok_Masuk_${new Date().toISOString().split("T")[0]}`, headers, rows);
   };
 
   const handleExportPDF = async () => {
-    const allHeaders = ["Tanggal", "No. Faktur", "Supplier", "Produk", "Base Qty", "HPP/Pcs", "Total Biaya", "Jenis", "Status"];
-    const headers = isOwner ? allHeaders : allHeaders.filter((_, i) => ![4, 5].includes(i));
-    const rows = filteredData.map(h => {
-      const row = [
+    const headers = [
+      "Tanggal Sampai",
+      "Tanggal Nota",
+      "Jatuh Tempo",
+      "No. Faktur",
+      "No. Nota",
+      "Produk",
+      "Base Qty",
+      ...(isOwner ? ["HPP/Pcs"] : []),
+      "Total Biaya",
+      "Jenis",
+      "Status",
+    ];
+
+    // Kelompokkan per supplier; supplier kosong masuk grup "Umum"
+    const groupsMap = new Map<string, StockInHistoryRecord[]>();
+    for (const h of filteredData) {
+      const name = h.supplier?.nama_supplier || "Umum";
+      const list = groupsMap.get(name);
+      if (list) list.push(h);
+      else groupsMap.set(name, [h]);
+    }
+    const sortedGroups = [...groupsMap.entries()].sort((a, b) =>
+      a[0].localeCompare(b[0], "id", { sensitivity: "base" })
+    );
+
+    const groups = sortedGroups.map(([name, items]) => {
+      const rows = items.map(h => [
         formatDate(h.tgl_masuk),
+        h.tgl_nota ? formatDate(h.tgl_nota) : "-",
+        h.tgl_jatuh_tempo ? formatDate(h.tgl_jatuh_tempo) : "-",
         h.no_surat || "",
-        h.supplier?.nama_supplier || "Umum",
+        h.no_nota || "",
         h.produk?.nama_produk || "Produk dihapus",
         String(h.base_qty_added ?? h.jumlah),
-        formatIDR(h.base_cost_per_piece ?? h.harga_beli),
+        ...(isOwner ? [formatIDR(h.base_cost_per_piece ?? h.harga_beli)] : []),
         formatIDR(h.total_cost ?? h.total),
         h.jenis_masuk === "BARU" ? "Barang Baru" : "Restock",
         h.status || "AKTIF",
-      ];
-      return isOwner ? row : row.filter((_, i) => ![4, 5].includes(i));
+      ]);
+      const total = items
+        .filter(h => h.status !== "DIVOID")
+        .reduce((sum, h) => sum + Number(h.total_cost ?? h.total), 0);
+      return {
+        title: name,
+        rows,
+        summaryLabel: `Total ${name}`,
+        summaryTotal: formatIDR(total),
+      };
     });
-    await exportToPDF(`Riwayat_Stok_Masuk_${new Date().toISOString().split("T")[0]}`, "Riwayat Stok Masuk", headers, rows);
+
+    const grandTotal = activeData.reduce((sum, h) => sum + Number(h.total_cost ?? h.total), 0);
+    await exportGroupedToPDF(
+      `Riwayat_Stok_Masuk_${new Date().toISOString().split("T")[0]}`,
+      "Riwayat Stok Masuk",
+      headers,
+      groups,
+      { grandTotalLabel: "Total Keseluruhan", grandTotal: formatIDR(grandTotal) }
+    );
   };
 
   const filters: FilterDef[] = [
@@ -355,9 +421,12 @@ export default function StockInHistoryClient({
   };
 
   const columns: Column<StockInHistoryRecord>[] = [
-    { key: "tgl_masuk", header: "Tanggal", sortable: true, className: "pl-6", headerClassName: "pl-6 w-[120px]", render: (h) => rowText(h, formatDate(h.tgl_masuk)) },
+    { key: "tgl_masuk", header: "Tanggal Sampai", sortable: true, className: "pl-6", headerClassName: "pl-6 w-[130px]", render: (h) => rowText(h, formatDate(h.tgl_masuk)) },
+    { key: "tgl_nota", header: "Tanggal Nota", sortable: true, mobileHide: true, headerClassName: "w-[130px]", render: (h) => rowText(h, h.tgl_nota ? formatDate(h.tgl_nota) : "-") },
+    { key: "tgl_jatuh_tempo", header: "Jatuh Tempo", sortable: true, mobileHide: true, headerClassName: "w-[120px]", render: (h) => rowText(h, h.tgl_jatuh_tempo ? formatDate(h.tgl_jatuh_tempo) : "-") },
     { key: "created_at", header: "Waktu Input", sortable: true, mobileHide: true, headerClassName: "w-[140px]", render: (h) => rowText(h, formatDateTime(h.created_at)) },
     { key: "no_surat", header: "No. Faktur", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_surat || "-") },
+    { key: "no_nota", header: "No. Nota", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_nota || "-") },
     { key: "supplier", header: "Supplier", sortable: true, sortKey: "supplier.nama_supplier", render: (h) => rowText(h, h.supplier?.nama_supplier || "Umum") },
     { key: "produk", header: "Produk", sortable: true, sortKey: "produk.nama_produk", render: (h) => rowText(h, h.produk?.nama_produk || "Produk dihapus") },
     {
@@ -483,7 +552,7 @@ export default function StockInHistoryClient({
         rowKey={(h) => h.id}
         search={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Cari produk / No. Faktur..."
+        searchPlaceholder="Cari produk / No. Faktur / No. Nota..."
         sortConfig={table.sortConfig}
         onSort={table.handleSort}
         currentPage={table.currentPage}
@@ -538,7 +607,7 @@ export default function StockInHistoryClient({
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label htmlFor="edit-tgl">Tanggal Masuk</Label>
+              <Label htmlFor="edit-tgl">Tanggal Sampai</Label>
               <Input
                 id="edit-tgl"
                 type="date"
@@ -548,12 +617,42 @@ export default function StockInHistoryClient({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-no">No. Faktur/Nota</Label>
+              <Label htmlFor="edit-tgl-nota">Tanggal Nota</Label>
+              <Input
+                id="edit-tgl-nota"
+                type="date"
+                value={editForm.tgl_nota}
+                onChange={(e) => setEditForm((f) => ({ ...f, tgl_nota: e.target.value }))}
+                disabled={pendingAction === "edit"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-tempo">Tanggal Jatuh Tempo</Label>
+              <Input
+                id="edit-tempo"
+                type="date"
+                value={editForm.tgl_jatuh_tempo}
+                onChange={(e) => setEditForm((f) => ({ ...f, tgl_jatuh_tempo: e.target.value }))}
+                disabled={pendingAction === "edit"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-no">No. Faktur</Label>
               <Input
                 id="edit-no"
                 placeholder="Opsional"
                 value={editForm.no_surat}
                 onChange={(e) => setEditForm((f) => ({ ...f, no_surat: e.target.value }))}
+                disabled={pendingAction === "edit"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-no-nota">No. Nota</Label>
+              <Input
+                id="edit-no-nota"
+                placeholder="Opsional"
+                value={editForm.no_nota}
+                onChange={(e) => setEditForm((f) => ({ ...f, no_nota: e.target.value }))}
                 disabled={pendingAction === "edit"}
               />
             </div>

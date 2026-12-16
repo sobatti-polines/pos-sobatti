@@ -75,7 +75,7 @@ export default async function StockInPrintPage({
   const { data: primary, error: primaryError } = await supabase
     .from("barang_masuk")
     .select(
-      `id, tgl_masuk, no_surat, status,
+      `id, tgl_masuk, tgl_nota, no_surat, no_nota, status,
        supplier(id, nama_supplier, alamat, telepon)`
     )
     .eq("id", id)
@@ -113,6 +113,12 @@ export default async function StockInPrintPage({
     docQuery = docQuery.eq("no_surat", primary.no_surat);
   } else {
     docQuery = docQuery.is("no_surat", null);
+  }
+
+  if (primary.no_nota) {
+    docQuery = docQuery.eq("no_nota", primary.no_nota);
+  } else {
+    docQuery = docQuery.is("no_nota", null);
   }
 
   const { data: items, error: itemsError } = await docQuery;
@@ -228,9 +234,20 @@ export default async function StockInPrintPage({
                 {primary.no_surat || "-"}
               </span>
             </p>
-            <p className="text-[14px] text-[#64748d] tabular-nums tracking-[-0.42px] font-light mt-1">
-              {formatDate(primary.tgl_masuk)}
+            <p className="text-[15px] font-light text-[#0d253d] mt-1">
+              No. Nota:{" "}
+              <span className="tabular-nums tracking-[-0.42px] font-light">
+                {primary.no_nota || "-"}
+              </span>
             </p>
+            <p className="text-[14px] text-[#64748d] tabular-nums tracking-[-0.42px] font-light mt-1">
+              Tanggal Sampai: {formatDate(primary.tgl_masuk)}
+            </p>
+            {primary.tgl_nota && (
+              <p className="text-[14px] text-[#64748d] tabular-nums tracking-[-0.42px] font-light mt-1">
+                Tanggal Nota: {formatDate(primary.tgl_nota)}
+              </p>
+            )}
           </div>
         </header>
 

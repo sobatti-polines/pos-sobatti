@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
 import { isOwnerLike } from "@/lib/roles";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /* ------------------------------------------------------------------ */
 /*  Auth helpers                                                        */
@@ -119,6 +120,51 @@ export async function createSesiOpname(input: {
 /*  2. saveOpnameDraft                                                  */
 /* ------------------------------------------------------------------ */
 
+export type OpnameDraftItem = {
+  id: number;
+  id_produk: number;
+  stok_sistem: number;
+  stok_sistem_gudang: number;
+  stok_fisik: number;
+  stok_fisik_gudang: number;
+  klasifikasi: string;
+  keterangan: string;
+};
+
+async function fetchOpnameItems(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id_sesi: string
+): Promise<OpnameDraftItem[]> {
+  const rows = await fetchAllRows<{
+    id: number;
+    id_produk: number;
+    stok_sistem: number | null;
+    stok_sistem_gudang: number | null;
+    stok_fisik: number | null;
+    stok_fisik_gudang: number | null;
+    klasifikasi: string | null;
+    keterangan: string | null;
+  }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("id, id_produk, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang, klasifikasi, keterangan")
+      .eq("id_sesi", id_sesi)
+      .order("id")
+      .range(from, to)
+  );
+
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    id_produk: r.id_produk,
+    stok_sistem: r.stok_sistem ?? 0,
+    stok_sistem_gudang: r.stok_sistem_gudang ?? 0,
+    stok_fisik: r.stok_fisik ?? 0,
+    stok_fisik_gudang: r.stok_fisik_gudang ?? 0,
+    klasifikasi: r.klasifikasi || "",
+    keterangan: r.keterangan || "",
+  }));
+}
+
 export async function saveOpnameDraft(input: {
   id_sesi: string;
   items: Array<{
@@ -185,7 +231,12 @@ export async function saveOpnameDraft(input: {
   if (!rpcError) {
     if (rpcData?.error) return { error: rpcData.error };
     revalidatePath("/dashboard/inventory/stock-opname");
-    return { success: true, total_item: rpcData?.total_item ?? validItems.length };
+    const items = await fetchOpnameItems(supabase, input.id_sesi);
+    return {
+      success: true,
+      total_item: rpcData?.total_item ?? validItems.length,
+      items,
+    };
   }
 
   const rpcMissing =
@@ -195,28 +246,43 @@ export async function saveOpnameDraft(input: {
     return { error: "Gagal menyimpan draft: " + rpcError.message };
   }
 
-  // Fallback lama: hapus lalu insert dengan cadangan manual.
+  // Fallback bila RPC belum tersedia: upsert per produk, jangan hapus
+  // baris produk milik akun lain di sesi yang sama.
   // Fetch current stok & harga_pokok_avco for snapshot
   const productIds = validItems.map((i) => i.id_produk);
-  const { data: produkRows } = await supabase
-    .from("produk")
-    .select("id, stok, stok_gudang, harga_pokok_avco, hitung_stok")
-    .in("id", productIds);
+  // .in() bisa mengembalikan >1000 baris; ambil bertahap per 200 id.
+  const produkRows: Array<{ id: number; stok: number | null; stok_gudang: number | null; harga_pokok_avco: number | null }> = [];
+  for (let i = 0; i < productIds.length; i += 200) {
+    const chunk = productIds.slice(i, i + 200);
+    const { data } = await supabase
+      .from("produk")
+      .select("id, stok, stok_gudang, harga_pokok_avco")
+      .in("id", chunk);
+    produkRows.push(...(data ?? []));
+  }
 
   const produkMap = new Map(
-    (produkRows ?? []).map((p) => [p.id, p])
+    produkRows.map((p) => [p.id, p])
   );
 
   for (const id of productIds) {
     const produk = produkMap.get(id);
     if (!produk) return { error: "Ada produk yang tidak ditemukan" };
-    if (produk.hitung_stok === false) {
-      return { error: `Produk id ${id} tidak dihitung stoknya (hitung_stok = false)` };
-    }
   }
 
-  // Build insert rows
-  const rows = validItems.map((item) => {
+  // Peta baris yang sudah ada agar produk yang sama di-update, bukan diduplikasi.
+  const existingRows = await fetchAllRows<{ id: number; id_produk: number }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("id, id_produk")
+      .eq("id_sesi", input.id_sesi)
+      .order("id")
+      .range(from, to)
+  );
+  const existingByProduk = new Map<number, number>();
+  for (const r of existingRows ?? []) existingByProduk.set(r.id_produk, r.id);
+
+  for (const item of validItems) {
     const produk = produkMap.get(item.id_produk);
     const stokSistem = produk?.stok ?? 0;
     const stokSistemGudang = produk?.stok_gudang ?? 0;
@@ -224,9 +290,7 @@ export async function saveOpnameDraft(input: {
     const selisih = item.stok_fisik - stokSistem;
     const selisihGudang = item.stok_fisik_gudang - stokSistemGudang;
 
-    return {
-      id_sesi: input.id_sesi,
-      id_produk: item.id_produk,
+    const fields = {
       tgl_opname: todayStr(),
       stok_sistem: stokSistem,
       stok_fisik: item.stok_fisik,
@@ -239,32 +303,43 @@ export async function saveOpnameDraft(input: {
       keterangan: item.keterangan || null,
       id_pengguna: pengguna!.id,
     };
-  });
 
-  // Baris lama tetap ada sampai insert baru berhasil? Replace: hapus lalu insert.
-  // Ambil cadangan dulu agar tidak hilang jika insert gagal.
-  const { data: backupRows } = await supabase
-    .from("stok_opname")
-    .select("id_sesi, id_produk, tgl_opname, stok_sistem, stok_fisik, selisih, stok_sistem_gudang, stok_fisik_gudang, selisih_gudang, klasifikasi, harga_pokok_snap, keterangan, id_pengguna")
-    .eq("id_sesi", input.id_sesi);
+    const existingId = existingByProduk.get(item.id_produk);
+    const { error: saveError } = existingId
+      ? await supabase.from("stok_opname").update(fields).eq("id", existingId)
+      : await supabase.from("stok_opname").insert({
+          id_sesi: input.id_sesi,
+          id_produk: item.id_produk,
+          ...fields,
+        });
 
-  await supabase.from("stok_opname").delete().eq("id_sesi", input.id_sesi);
-
-  const { error: insertError } = await supabase.from("stok_opname").insert(rows);
-
-  if (insertError) {
-    console.error("Save draft opname error:", insertError);
-    if (backupRows && backupRows.length > 0) {
-      await supabase.from("stok_opname").insert(backupRows);
+    if (saveError) {
+      console.error("Save draft opname error:", saveError);
+      return { error: "Gagal menyimpan draft: " + saveError.message };
     }
-    return { error: "Gagal menyimpan draft: " + insertError.message };
   }
 
-  // Update sesi totals (gabungan display + gudang)
-  const totalItem = rows.length;
-  const totalSelisih = rows.reduce((sum, r) => sum + r.selisih + r.selisih_gudang, 0);
-  const totalNilai = rows.reduce(
-    (sum, r) => sum + (r.selisih + r.selisih_gudang) * (r.harga_pokok_snap ?? 0),
+  // Update sesi totals dari seluruh baris sesi (gabungan display + gudang)
+  const allRows = await fetchAllRows<{
+    selisih: number | null;
+    selisih_gudang: number | null;
+    harga_pokok_snap: number | null;
+  }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("selisih, selisih_gudang, harga_pokok_snap")
+      .eq("id_sesi", input.id_sesi)
+      .order("id")
+      .range(from, to)
+  );
+  const totalItem = allRows?.length ?? 0;
+  const totalSelisih = (allRows ?? []).reduce(
+    (sum, r) => sum + (r.selisih ?? 0) + (r.selisih_gudang ?? 0),
+    0
+  );
+  const totalNilai = (allRows ?? []).reduce(
+    (sum, r) =>
+      sum + ((r.selisih ?? 0) + (r.selisih_gudang ?? 0)) * (r.harga_pokok_snap ?? 0),
     0
   );
 
@@ -274,7 +349,8 @@ export async function saveOpnameDraft(input: {
     .eq("id", input.id_sesi);
 
   revalidatePath("/dashboard/inventory/stock-opname");
-  return { success: true, total_item: totalItem };
+  const items = await fetchOpnameItems(supabase, input.id_sesi);
+  return { success: true, total_item: totalItem, items };
 }
 
 /* ------------------------------------------------------------------ */
@@ -288,20 +364,29 @@ export async function refreshSnapshot(id_sesi: string) {
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
 
-  // Get all items in sesi
-  const { data: items } = await supabase
-    .from("stok_opname")
-    .select("id, id_produk")
-    .eq("id_sesi", id_sesi);
+  // Get all items in sesi (bisa >1000 baris)
+  const items = await fetchAllRows<{ id: number; id_produk: number }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("id, id_produk")
+      .eq("id_sesi", id_sesi)
+      .order("id")
+      .range(from, to)
+  );
 
   if (!items || items.length === 0) return { error: "Tidak ada item dalam sesi" };
 
-  // Fetch current stok
+  // Fetch current stok (bertahap per 200 id agar tidak terpotong 1000 baris)
   const productIds = items.map((i) => i.id_produk);
-  const { data: produkRows } = await supabase
-    .from("produk")
-    .select("id, stok, stok_gudang, harga_pokok_avco")
-    .in("id", productIds);
+  const produkRows: Array<{ id: number; stok: number | null; stok_gudang: number | null; harga_pokok_avco: number | null }> = [];
+  for (let i = 0; i < productIds.length; i += 200) {
+    const chunk = productIds.slice(i, i + 200);
+    const { data } = await supabase
+      .from("produk")
+      .select("id, stok, stok_gudang, harga_pokok_avco")
+      .in("id", chunk);
+    produkRows.push(...(data ?? []));
+  }
 
   const produkMap = new Map((produkRows ?? []).map((p) => [p.id, { stok: p.stok ?? 0, stok_gudang: p.stok_gudang ?? 0 }]));
   const snapshots: Record<string, { stok: number; stok_gudang: number }> = {};
@@ -311,10 +396,14 @@ export async function refreshSnapshot(id_sesi: string) {
 
   // Update each row (stok sistem, selisih, dan harga pokok snap)
   const hargaMap = new Map((produkRows ?? []).map((p) => [p.id, p.harga_pokok_avco ?? 0]));
-  const { data: fullItems } = await supabase
-    .from("stok_opname")
-    .select("id, id_produk, stok_fisik, stok_fisik_gudang")
-    .eq("id_sesi", id_sesi);
+  const fullItems = await fetchAllRows<{ id: number; id_produk: number; stok_fisik: number | null; stok_fisik_gudang: number | null }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("id, id_produk, stok_fisik, stok_fisik_gudang")
+      .eq("id_sesi", id_sesi)
+      .order("id")
+      .range(from, to)
+  );
 
   for (const item of fullItems ?? []) {
     const prod = produkMap.get(item.id_produk) ?? { stok: 0, stok_gudang: 0 };
@@ -333,10 +422,14 @@ export async function refreshSnapshot(id_sesi: string) {
   }
 
   // Recalculate selisih
-  const { data: updatedItems } = await supabase
-    .from("stok_opname")
-    .select("id, stok_sistem, stok_fisik, stok_sistem_gudang, stok_fisik_gudang, harga_pokok_snap")
-    .eq("id_sesi", id_sesi);
+  const updatedItems = await fetchAllRows<{ id: number; stok_sistem: number | null; stok_fisik: number | null; stok_sistem_gudang: number | null; stok_fisik_gudang: number | null; harga_pokok_snap: number | null }>(supabase, (db, from, to) =>
+    db
+      .from("stok_opname")
+      .select("id, stok_sistem, stok_fisik, stok_sistem_gudang, stok_fisik_gudang, harga_pokok_snap")
+      .eq("id_sesi", id_sesi)
+      .order("id")
+      .range(from, to)
+  );
 
   if (updatedItems) {
     for (const item of updatedItems) {
@@ -482,6 +575,45 @@ export async function hapusBarisOpname(id_baris: number) {
   }
 
   await supabase.from("stok_opname").delete().eq("id", id_baris);
+
+  revalidatePath("/dashboard/inventory/stock-opname");
+  return { success: true };
+}
+
+/* ------------------------------------------------------------------ */
+/*  7. hapusSemuaBarisOpname — kosongkan semua baris DRAFT sesi         */
+/* ------------------------------------------------------------------ */
+
+export async function hapusSemuaBarisOpname(id_sesi: string) {
+  const { supabase, pengguna } = await getAuthUser();
+  if (!supabase) return { error: "Unauthorized" };
+
+  const err = requireAdmin(pengguna);
+  if (err) return { error: err };
+
+  const { data: sesi } = await supabase
+    .from("sesi_stok_opname")
+    .select("id, status")
+    .eq("id", id_sesi)
+    .single();
+
+  if (!sesi) return { error: "Sesi opname tidak ditemukan" };
+  if (sesi.status !== "DRAFT") return { error: "Sesi sudah diproses — tidak bisa diedit" };
+
+  const { error: deleteError } = await supabase
+    .from("stok_opname")
+    .delete()
+    .eq("id_sesi", id_sesi);
+
+  if (deleteError) {
+    console.error("Hapus semua baris opname error:", deleteError);
+    return { error: "Gagal menghapus baris opname: " + deleteError.message };
+  }
+
+  await supabase
+    .from("sesi_stok_opname")
+    .update({ total_item: 0, total_selisih: 0, total_nilai: 0 })
+    .eq("id", id_sesi);
 
   revalidatePath("/dashboard/inventory/stock-opname");
   return { success: true };

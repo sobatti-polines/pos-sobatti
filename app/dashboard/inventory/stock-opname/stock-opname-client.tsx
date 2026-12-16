@@ -30,6 +30,8 @@ import {
   refreshSnapshot,
   applyOpname,
   batalkanOpname,
+  hapusBarisOpname,
+  hapusSemuaBarisOpname,
 } from "./actions";
 import { z } from "zod";
 import ImportCSVModal from "@/components/import-csv-modal";
@@ -392,6 +394,18 @@ interface Step2Item {
   keterangan: string;
 }
 
+function emptyOpnameRow(): Step2Item {
+  return {
+    id_produk: 0,
+    stok_sistem: 0,
+    stok_sistem_gudang: 0,
+    stok_fisik: 0,
+    stok_fisik_gudang: 0,
+    klasifikasi: "",
+    keterangan: "",
+  };
+}
+
 function Step2({
   sesi,
   products,
@@ -472,8 +486,19 @@ function Step2({
     ]);
   };
 
-  const removeItem = (idx: number) => {
+  const removeItem = async (idx: number) => {
     setDirty(true);
+    setServerError("");
+    const target = items[idx];
+    // Baris yang sudah tersimpan dihapus juga di database, agar tidak
+    // muncul lagi saat draft disimpan/dimuat ulang.
+    if (target?.id) {
+      const res = await hapusBarisOpname(target.id);
+      if (res?.error) {
+        setServerError(res.error);
+        return;
+      }
+    }
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -506,22 +531,18 @@ function Step2({
     });
   };
 
-  const hapusSemuaProduk = () => {
+  const hapusSemuaProduk = async () => {
     if (items.filter((i) => i.id_produk > 0).length === 0) return;
     if (!window.confirm("Hapus semua produk dari daftar stok opname ini?")) return;
     setDirty(true);
     setServerError("");
-    setItems([
-      {
-        id_produk: 0,
-        stok_sistem: 0,
-        stok_sistem_gudang: 0,
-        stok_fisik: 0,
-        stok_fisik_gudang: 0,
-        klasifikasi: "",
-        keterangan: "",
-      },
-    ]);
+    const res = await hapusSemuaBarisOpname(sesi.id);
+    if (res?.error) {
+      setServerError(res.error);
+      return;
+    }
+    setItems([emptyOpnameRow()]);
+    setDirty(false);
   };
 
   const handleProductSelect = useCallback(
@@ -572,6 +593,11 @@ function Step2({
         setServerError(saveRes.error);
         setLoading(false);
         return;
+      }
+      // Ambil gabungan item sesi dari server (termasuk input akun lain).
+      if ("items" in saveRes && Array.isArray(saveRes.items)) {
+        const merged = saveRes.items as Step2Item[];
+        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
       }
     }
     const res = await refreshSnapshot(sesi.id);
@@ -631,6 +657,11 @@ function Step2({
     if (res?.error) {
       setServerError(res.error);
     } else {
+      // Sinkron otomatis: gabungan produk semua akun di sesi ini.
+      if ("items" in res && Array.isArray(res.items)) {
+        const merged = res.items as Step2Item[];
+        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+      }
       setDirty(false);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 2000);
@@ -654,6 +685,11 @@ function Step2({
       setServerError(res.error);
       setSaving(false);
       return;
+    }
+    // Gabungkan produk dari akun lain sebelum masuk review.
+    if ("items" in res && Array.isArray(res.items)) {
+      const merged = res.items as Step2Item[];
+      setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
     }
     setDirty(false);
     setSaving(false);

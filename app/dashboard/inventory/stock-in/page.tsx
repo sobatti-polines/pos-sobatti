@@ -150,7 +150,7 @@ async function buildReorderPrefill(
 ): Promise<ReorderPrefill | null> {
   const { data: row } = await supabase
     .from("barang_masuk")
-    .select("tgl_masuk, no_surat, id_supplier, supplier(id, nama_supplier)")
+    .select("tgl_masuk, no_surat, no_nota, id_supplier, supplier(id, nama_supplier)")
     .eq("id", reorderId)
     .single();
 
@@ -168,6 +168,7 @@ async function buildReorderPrefill(
     .order("id", { ascending: true });
 
   itemsQuery = row.no_surat ? itemsQuery.eq("no_surat", row.no_surat) : itemsQuery.is("no_surat", null);
+  itemsQuery = row.no_nota ? itemsQuery.eq("no_nota", row.no_nota) : itemsQuery.is("no_nota", null);
 
   const { data: items } = await itemsQuery;
   if (!items?.length) return null;
@@ -190,6 +191,7 @@ async function buildReorderPrefill(
     supplierId: row.id_supplier,
     supplierName: supplier?.nama_supplier ?? "",
     noSurat: row.no_surat,
+    noNota: row.no_nota,
     items: prefilledItems,
   };
 }

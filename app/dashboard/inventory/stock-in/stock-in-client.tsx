@@ -41,7 +41,10 @@ const itemSchema = z.object({
 const formSchema = z.object({
   id_supplier: z.string().min(1, "Supplier harus dipilih"),
   tgl_masuk: z.string().min(1, "Tanggal harus diisi"),
+  tgl_nota: z.string().optional(),
+  tgl_jatuh_tempo: z.string().optional(),
   no_surat: z.string().optional(),
+  no_nota: z.string().optional(),
   items: z.array(itemSchema).min(1, "Minimal 1 item"),
 });
 
@@ -58,6 +61,7 @@ export interface ReorderPrefill {
   supplierId: number;
   supplierName: string;
   noSurat: string | null;
+  noNota?: string | null;
   items: ReorderPrefillItem[];
 }
 
@@ -556,7 +560,7 @@ function FormBody({
   products: Product[];
   suppliers: Supplier[];
   satuanOptions: { id: number; nama: string }[];
-  reorderInfo: { supplierName: string; noSurat: string | null; itemCount: number } | null;
+  reorderInfo: { supplierName: string; noSurat: string | null; noNota?: string | null; itemCount: number } | null;
   stockInStats: StockInStats;
   isOwner?: boolean;
 }) {
@@ -633,9 +637,12 @@ function FormBody({
         supplied_unit: item.supplied_unit,
         total_cost: isOwner ? item.total_cost : 0,
         tgl_masuk: data.tgl_masuk,
+        tgl_nota: data.tgl_nota?.trim() || "",
+        tgl_jatuh_tempo: data.tgl_jatuh_tempo?.trim() || "",
         id_supplier: Number(data.id_supplier),
         keterangan: item.keterangan || "",
         no_surat: data.no_surat?.trim() || "",
+        no_nota: data.no_nota?.trim() || "",
       }));
 
     if (payload.length === 0) {
@@ -666,7 +673,10 @@ function FormBody({
     /* Reset form to defaults */
     setValue("id_supplier", "");
     setValue("tgl_masuk", today);
+    setValue("tgl_nota", "");
+    setValue("tgl_jatuh_tempo", "");
     setValue("no_surat", "");
+    setValue("no_nota", "");
     setValue("items", [
       { id_produk: 0, supplied_qty: 1, supplied_unit: "", total_cost: 0, keterangan: "" },
     ]);
@@ -739,6 +749,7 @@ function FormBody({
               <span className="font-semibold text-foreground">Ulangi Pembelian</span>
               {reorderInfo.supplierName && ` — ${reorderInfo.supplierName}`}
               {reorderInfo.noSurat ? ` · No. Faktur ${reorderInfo.noSurat}` : ""}
+              {reorderInfo.noNota ? ` · No. Nota ${reorderInfo.noNota}` : ""}
               {" · "}
               {reorderInfo.itemCount} item terisi. Sesuaikan qty & harga bila perlu.
             </span>
@@ -781,7 +792,7 @@ function FormBody({
             htmlFor="tgl_masuk"
             className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
-            Tanggal Masuk
+            Tanggal Sampai
           </label>
           <input
             id="tgl_masuk"
@@ -793,16 +804,62 @@ function FormBody({
 
         <div className="flex flex-col gap-1.5 w-full md:w-auto">
           <label
+            htmlFor="tgl_nota"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
+          >
+            Tanggal Nota
+          </label>
+          <input
+            id="tgl_nota"
+            type="date"
+            {...register("tgl_nota")}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 w-full md:w-auto">
+          <label
+            htmlFor="tgl_jatuh_tempo"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
+          >
+            Tanggal Jatuh Tempo
+          </label>
+          <input
+            id="tgl_jatuh_tempo"
+            type="date"
+            {...register("tgl_jatuh_tempo")}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 w-full md:w-auto">
+          <label
             htmlFor="no_surat"
             className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
-            No. Faktur/Nota
+            No. Faktur
           </label>
           <input
             id="no_surat"
             type="text"
             placeholder="Opsional"
             {...register("no_surat")}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 w-full md:w-auto">
+          <label
+            htmlFor="no_nota"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
+          >
+            No. Nota
+          </label>
+          <input
+            id="no_nota"
+            type="text"
+            placeholder="Opsional"
+            {...register("no_nota")}
             className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
           />
         </div>
@@ -1041,7 +1098,10 @@ export default function StockInClient({
     defaultValues: {
       id_supplier: initialReorder ? String(initialReorder.supplierId) : "",
       tgl_masuk: today,
+      tgl_nota: "",
+      tgl_jatuh_tempo: "",
       no_surat: "",
+      no_nota: "",
       items: prefilledItems,
     },
   });
@@ -1050,6 +1110,7 @@ export default function StockInClient({
     ? {
         supplierName: initialReorder.supplierName,
         noSurat: initialReorder.noSurat,
+        noNota: initialReorder.noNota ?? null,
         itemCount: initialReorder.items.length,
       }
     : null;

@@ -188,6 +188,95 @@ export const exportToPDF = async (filename: string, title: string, headers: stri
   doc.save(`${filename}.pdf`);
 };
 
+export interface GroupedPDFGroup {
+  /** Judul grup, mis. nama supplier */
+  title: string;
+  /** Baris data grup */
+  rows: string[][];
+  /** Label ringkasan, mis. "Total Supplier A" */
+  summaryLabel: string;
+  /** Nilai ringkasan (sudah diformat) */
+  summaryTotal: string;
+}
+
+export interface GroupedPDFExportOptions extends PDFExportOptions {
+  /** Label total keseluruhan di akhir semua grup */
+  grandTotalLabel?: string;
+  /** Nilai total keseluruhan (sudah diformat) */
+  grandTotal?: string;
+  /** Nama kolom yang menerima nilai total (default: "Total Biaya") */
+  totalColumnHeader?: string;
+}
+
+/**
+ * Export PDF dengan tabel yang dipisah per grup (mis. per supplier).
+ * Setiap grup punya baris judul, baris data, dan baris total grup.
+ */
+export const exportGroupedToPDF = async (
+  filename: string,
+  title: string,
+  headers: string[],
+  groups: GroupedPDFGroup[],
+  options?: GroupedPDFExportOptions
+) => {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
+  const doc = new jsPDF();
+
+  doc.setFontSize(14);
+  doc.text(title, 14, 15);
+  doc.setFontSize(10);
+  const subtitle = options?.subtitle ?? `Dicetak: ${new Date().toLocaleDateString("id-ID")} ${new Date().toLocaleTimeString("id-ID")}`;
+  doc.text(subtitle, 14, 22);
+
+  const totalCol = Math.max(0, headers.indexOf(options?.totalColumnHeader ?? "Total Biaya"));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const body: any[] = [];
+  const summaryRow = (label: string, total: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cells: any[] = [];
+    if (totalCol > 0) {
+      cells.push({ content: label, colSpan: totalCol, styles: { halign: "right", fontStyle: "bold" } });
+    }
+    cells.push({ content: total, styles: { halign: "right", fontStyle: "bold" } });
+    for (let i = totalCol + 1; i < headers.length; i++) cells.push("");
+    return cells;
+  };
+
+  for (const group of groups) {
+    body.push([{
+      content: `Supplier: ${group.title}`,
+      colSpan: headers.length,
+      styles: { fillColor: [230, 236, 245], fontStyle: "bold", textColor: [30, 30, 30] },
+    }]);
+    for (const row of group.rows) body.push(row);
+    body.push(summaryRow(group.summaryLabel, group.summaryTotal));
+  }
+  if (options?.grandTotal != null) {
+    body.push(summaryRow(options.grandTotalLabel ?? "Total Keseluruhan", options.grandTotal));
+  }
+
+  autoTable(doc, {
+    head: [headers],
+    body,
+    startY: 28,
+    styles: { fontSize: 8 },
+    headStyles: { fillColor: [41, 128, 185] },
+    didDrawPage() {
+      if (options?.footer) {
+        const pageHeight = doc.internal.pageSize.getHeight();
+        doc.setFontSize(8);
+        doc.setTextColor(100, 100, 100);
+        doc.text(options.footer, 14, pageHeight - 10);
+      }
+    },
+  });
+
+  doc.save(`${filename}.pdf`);
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const exportToExcel = async (filename: string, headers: string[], data: any[][], sheetName = "Data") => {
   const XLSX = await import("xlsx");
@@ -239,7 +328,8 @@ function drawKop(
   noSesi: string | undefined,
   areaIndex: number,
   totalAreas: number,
-  groupBy: OpnameGroupBy
+  groupBy: OpnameGroupBy,
+  grandTotal?: number
 ): number {
   const y = startY;
   const contentW = pw - 2 * mx;
@@ -282,6 +372,13 @@ function drawKop(
     const areaLines = doc.splitTextToSize(`${groupLabel.full}: ${area}`, contentW - 105) as string[];
     doc.text(areaLines[0] ?? "", rightX, infoRow1);
     if (areaLines[1]) doc.text(areaLines[1], rightX, infoRow2);
+  }
+
+  // Total semua grup: pembaca bisa memverifikasi jumlah footer per grup
+  // sama dengan total PDF (footer per grup sering disalahartikan sebagai total).
+  if (grandTotal != null) {
+    doc.text(`Total keseluruhan: ${grandTotal} produk`, mx, infoRow2 + 5);
+    return infoRow2 + 11;
   }
 
   return infoRow2 + 6;
@@ -388,6 +485,7 @@ export async function generateOpnameTemplate(
   const ph = doc.internal.pageSize.getHeight();   // 297
   const mx = 12;   // margin kiri/kanan
   const mb = 12;   // margin bawah
+  const grandTotal = areaProducts.reduce((sum, g) => sum + g.products.length, 0);
 
   for (let areaIdx = 0; areaIdx < areaProducts.length; areaIdx++) {
     const { area, products } = areaProducts[areaIdx];
@@ -402,7 +500,8 @@ export async function generateOpnameTemplate(
       doc, pw, mx, 12,
       area, tglOpname, noSesi,
       areaIdx, areaProducts.length,
-      groupBy
+      groupBy,
+      grandTotal
     );
 
     // AutoTable — text wrap otomatis, row height fleksibel

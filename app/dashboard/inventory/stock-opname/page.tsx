@@ -15,8 +15,6 @@ export default async function StockOpnamePage(props: {
   const rawProducts = await fetchAllRows(supabase, (db, from, to) =>
     db.from("produk")
       .select("id, nama_produk, stok, stok_gudang, barcode, sku, hitung_stok, harga_pokok_avco, lokasi_area(nama), merk(nama), kategori(nama)")
-      .eq("hitung_stok", true)
-      .is("id_produk_master", null)
       .order("nama_produk")
       .range(from, to)
   ).catch((e) => {
@@ -46,10 +44,18 @@ export default async function StockOpnamePage(props: {
 
     if (sesiInfo && sesiInfo.status === "DRAFT") {
       initialSesi = sesiInfo;
-      const { data: opnameItems } = await supabase
-        .from("stok_opname")
-        .select("id, id_produk, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang, klasifikasi, keterangan")
-        .eq("id_sesi", id_sesi);
+      // Sesi bisa berisi >1000 produk (semua produk); ambil semua baris.
+      const opnameItems = await fetchAllRows(supabase, (db, from, to) =>
+        db
+          .from("stok_opname")
+          .select("id, id_produk, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang, klasifikasi, keterangan")
+          .eq("id_sesi", id_sesi)
+          .order("id")
+          .range(from, to)
+      ).catch((e) => {
+        console.error("Failed to fetch opname items:", e);
+        return [];
+      });
 
       if (opnameItems && opnameItems.length > 0) {
         initialItems = opnameItems.map(item => ({
