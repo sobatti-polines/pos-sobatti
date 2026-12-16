@@ -1,189 +1,22 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { format, subDays } from "date-fns";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import {
+  susunLaporanLabaRugi,
+  type LabaRugiReport,
+} from "@/lib/laporan-laba-rugi";
 
+/**
+ * Pembungkus tipis untuk laporan laba rugi. Rumus dan query ada di
+ * `lib/laporan-laba-rugi.ts` agar pemanggil lama tetap berjalan.
+ */
 export async function generateLabaRugi(
   supabase: SupabaseClient,
   startDate: string,
-  endDate: string
-) {
-  // tgl_transaksi is stored in UTC; use WIB (+07:00) day boundaries.
-  const start = `${startDate}T00:00:00+07:00`;
-  const end = `${endDate}T23:59:59+07:00`;
-
-  // 1. Fetch sales aggregation
-  const sales = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("transaksi_keluar")
-      .select("subtotal, diskon_nominal, pajak_nominal, total, total_hpp")
-      .eq("status", "berhasil")
-      .gte("tgl_transaksi", start)
-      .lte("tgl_transaksi", end)
-      .range(from, to)
-  ).catch((salesErr) => {
-    console.error("Failed to fetch sales for P&L:", salesErr);
-    throw new Error("Terjadi kesalahan saat mengambil data penjualan");
-  });
-
-  const summary = (sales || []).reduce(
-    (acc, s) => {
-      acc.penjualan_kotor += Number(s.subtotal || 0);
-      acc.diskon_nominal += Number(s.diskon_nominal || 0);
-      acc.pajak_nominal += Number(s.pajak_nominal || 0);
-      acc.total_penjualan += Number(s.total || 0);
-      acc.total_hpp += Number(s.total_hpp || 0);
-      return acc;
-    },
-    {
-      penjualan_kotor: 0,
-      diskon_nominal: 0,
-      pajak_nominal: 0,
-      total_penjualan: 0,
-      total_hpp: 0,
-    }
-  );
-
-  // Pendapatan Bersih = Total Penjualan - Pajak
-  // (Karena 'total' sudah (subtotal - diskon + pajak))
-  const pendapatan_bersih = summary.total_penjualan - summary.pajak_nominal;
-  const laba_kotor = pendapatan_bersih - summary.total_hpp;
-
-  // ─── K1-08: Penyesuaian (Selisih Kas + Koreksi/Stok) ───────────────────────
-
-  // Selisih kas periode: Σ saldo_kas_harian.selisih pada tanggal dalam rentang
-  // Catatan: selisih kas tercatat per hari (tutup kasir), jadi filter per tanggal
-  const selisihRows = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("saldo_kas_harian")
-      .select("selisih")
-      .gte("tanggal", startDate)
-      .lte("tanggal", endDate)
-      .range(from, to)
-  );
-  const selisihKasPeriode = (selisihRows || []).reduce(
-    (acc, r) => acc + Number(r.selisih || 0),
-    0
-  );
-
-  // Koreksi stok periode: Σ(barang_masuk AKTIF.total) − Σ(detail_retur.jumlah)
-  //                     − (persediaan akhir periode + Σ total_hpp)
-  // Identitas perpetual untuk periode tertentu
-  const purchases = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("barang_masuk")
-      .select("total")
-      .eq("status", "AKTIF")
-      .gte("tgl_masuk", startDate)
-      .lte("tgl_masuk", endDate)
-      .range(from, to)
-  );
-  const purchaseTotal = (purchases || []).reduce(
-    (acc, p) => acc + Number(p.total || 0),
-    0
-  );
-
-  const returs = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("retur_pembelian")
-      .select("id")
-      .gte("tgl_retur", startDate)
-      .lte("tgl_retur", endDate)
-      .range(from, to)
-  );
-  const returIds = (returs || []).map((r) => r.id);
-
-  let returDetailTotal = 0;
-  if (returIds.length > 0) {
-    const returDetails = await fetchAllRows(supabase, (db, from, to) =>
-      db
-        .from("detail_retur_pembelian")
-        .select("jumlah")
-        .in("id_retur", returIds)
-        .range(from, to)
-    );
-    returDetailTotal = (returDetails || []).reduce(
-      (acc, d) => acc + Number(d.jumlah || 0),
-      0
-    );
-  }
-
-  // Persediaan akhir periode (gunakan tanggal akhir)
-  const { data: inventoryValues } = await supabase
-    .rpc("get_inventory_value_at_date", { p_date: endDate });
-  const persediaanAkhir = Number(inventoryValues || 0);
-
-  // Koreksi stok = Pembelian Bersih − (Persediaan + HPP)
-  const koreksiStok = purchaseTotal - returDetailTotal - (persediaanAkhir + summary.total_hpp);
-
-  // ─── K1-09: Beban Operasional Dinamis ──────────────────────────────────────
-  // Baca dari tabel `pengeluaran` (Fase B). Jika tabel tidak ada/kosong, return [] + 0
-  let bebanPerKategori: Array<{ nama: string; jumlah: number }> = [];
-  let totalBebanOperasional = 0;
-
-  try {
-    const pengeluaran = await fetchAllRows(supabase, (db, from, to) =>
-      db
-        .from("pengeluaran")
-        .select("jumlah, kategori_beban(nama)")
-        .eq("status", "AKTIF")
-        .gte("tanggal", startDate)
-        .lte("tanggal", endDate)
-        .range(from, to)
-    );
-
-    if (pengeluaran && pengeluaran.length > 0) {
-      // Group by kategori
-      const kategoriMap = new Map<string, number>();
-      for (const p of pengeluaran) {
-        const kategoriRaw = Array.isArray(p.kategori_beban)
-          ? (p.kategori_beban[0] as { nama?: string } | undefined)
-          : (p.kategori_beban as unknown as { nama?: string } | null);
-        const nama = kategoriRaw?.nama || "Lain-lain";
-        const jumlah = Number(p.jumlah || 0);
-        kategoriMap.set(nama, (kategoriMap.get(nama) || 0) + jumlah);
-      }
-      bebanPerKategori = Array.from(kategoriMap.entries())
-        .map(([nama, jumlah]) => ({
-          nama,
-          jumlah,
-        }))
-        .sort((a, b) => a.nama.localeCompare(b.nama));
-      totalBebanOperasional = bebanPerKategori.reduce((acc, b) => acc + b.jumlah, 0);
-    }
-  } catch {
-    // Tabel `pengeluaran` belum ada (Fase B belum dijalankan) — safe fallback
-    bebanPerKategori = [];
-    totalBebanOperasional = 0;
-  }
-
-  // Laba bersih = laba_kotor − beban_operasional + penyesuaian
-  const laba_bersih =
-    laba_kotor - totalBebanOperasional + selisihKasPeriode + koreksiStok;
-
-  return {
-    periode: {
-      start: startDate,
-      end: endDate,
-    },
-    pendapatan: {
-      penjualan_kotor: summary.penjualan_kotor,
-      diskon: summary.diskon_nominal,
-      pendapatan_bersih: pendapatan_bersih,
-    },
-    biaya: {
-      hpp: summary.total_hpp,
-      beban: bebanPerKategori,
-    },
-    penyesuaian: {
-      selisih_kas: selisihKasPeriode,
-      koreksi_stok: koreksiStok,
-    },
-    hasil: {
-      laba_kotor: laba_kotor,
-      beban_operasional: totalBebanOperasional,
-      laba_bersih: laba_bersih,
-    },
-  };
+  endDate: string,
+  opsi?: { akumulasiStart?: string }
+): Promise<LabaRugiReport> {
+  return susunLaporanLabaRugi(supabase, startDate, endDate, opsi);
 }
 
 // ─── Helper agregasi Kas (K1-03) ─────────────────────────────────────────────
@@ -256,10 +89,56 @@ export async function getKasAdmin(supabase: SupabaseClient, dateStr: string) {
     0
   );
 
+  // MASUK: pendapatan di luar usaha Tunai AKTIF
+  let pendapatanTunaiTotal = 0;
+  try {
+    const pendapatan = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("pendapatan_lain")
+        .select("jumlah")
+        .eq("status", "AKTIF")
+        .eq("metode_bayar", "Tunai")
+        .lte("tanggal", dateStr)
+        .range(from, to)
+    );
+    pendapatanTunaiTotal = (pendapatan || []).reduce(
+      (acc, r) => acc + Number(r.jumlah || 0),
+      0
+    );
+  } catch {
+    pendapatanTunaiTotal = 0;
+  }
+
+  // KELUAR: refund retur penjualan Tunai AKTIF (dari Kas Admin)
+  let returPenjualanTunaiTotal = 0;
+  try {
+    const returJual = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("retur_penjualan")
+        .select("total_nilai")
+        .eq("status", "AKTIF")
+        .eq("metode_refund", "Tunai")
+        .lte("tgl_retur", dateStr)
+        .range(from, to)
+    );
+    returPenjualanTunaiTotal = (returJual || []).reduce(
+      (acc, r) => acc + Number(r.total_nilai || 0),
+      0
+    );
+  } catch {
+    returPenjualanTunaiTotal = 0;
+  }
+
   // KELUAR: pengeluaran operasional Tunai AKTIF
   const pengeluaranTotal = await sumPengeluaranTunai(supabase, null, dateStr);
 
-  return topupTotal + returTotal - pengeluaranTotal;
+  return (
+    topupTotal +
+    returTotal +
+    pendapatanTunaiTotal -
+    returPenjualanTunaiTotal -
+    pengeluaranTotal
+  );
 }
 
 export async function getKasBankNonTunai(supabase: SupabaseClient, dateStr: string) {
@@ -278,7 +157,50 @@ export async function getKasBankNonTunai(supabase: SupabaseClient, dateStr: stri
       .range(from, to)
   );
 
-  return (sales || []).reduce((acc, s) => acc + Number(s.total || 0), 0);
+  let bankTotal = (sales || []).reduce(
+    (acc, s) => acc + Number(s.total || 0),
+    0
+  );
+
+  // Pendapatan di luar usaha non-tunai menambah Kas Bank/QRIS
+  try {
+    const pendapatan = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("pendapatan_lain")
+        .select("jumlah")
+        .eq("status", "AKTIF")
+        .neq("metode_bayar", "Tunai")
+        .lte("tanggal", dateStr)
+        .range(from, to)
+    );
+    bankTotal += (pendapatan || []).reduce(
+      (acc, r) => acc + Number(r.jumlah || 0),
+      0
+    );
+  } catch {
+    // abaikan bila tabel belum tersedia
+  }
+
+  // Refund retur penjualan non-tunai mengurangi Kas Bank/QRIS
+  try {
+    const returJual = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("retur_penjualan")
+        .select("total_nilai")
+        .eq("status", "AKTIF")
+        .neq("metode_refund", "Tunai")
+        .lte("tgl_retur", dateStr)
+        .range(from, to)
+    );
+    bankTotal -= (returJual || []).reduce(
+      (acc, r) => acc + Number(r.total_nilai || 0),
+      0
+    );
+  } catch {
+    // abaikan bila tabel belum tersedia
+  }
+
+  return bankTotal;
 }
 
 // Helper agregasi pengeluaran operasional metode Tunai (dipakai di K2-07 & K2-08).
@@ -514,13 +436,57 @@ export async function generateArusKas(
     0
   );
 
+  // Penerimaan pendapatan di luar usaha Tunai
+  let penerimaanPendapatanLain = 0;
+  try {
+    const pendapatan = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("pendapatan_lain")
+        .select("jumlah")
+        .eq("status", "AKTIF")
+        .eq("metode_bayar", "Tunai")
+        .gte("tanggal", startDate)
+        .lte("tanggal", endDate)
+        .range(from, to)
+    );
+    penerimaanPendapatanLain = (pendapatan || []).reduce(
+      (acc, r) => acc + Number(r.jumlah || 0),
+      0
+    );
+  } catch {
+    penerimaanPendapatanLain = 0;
+  }
+
   // ── Pembayaran ──
   // Pembelian barang TIDAK dipantau kas (dibayar langsung oleh owner di luar kas)
   const pembayaranPembelian = 0;
   const pembayaranPengeluaran = await sumPengeluaranTunai(supabase, startDate, endDate);
 
-  const totalPenerimaan = penerimaanPenjualan + penerimaanRetur;
-  const totalPembayaran = pembayaranPembelian + pembayaranPengeluaran;
+  // Refund retur penjualan Tunai (dari Kas Admin)
+  let pembayaranReturPenjualan = 0;
+  try {
+    const returJual = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("retur_penjualan")
+        .select("total_nilai")
+        .eq("status", "AKTIF")
+        .eq("metode_refund", "Tunai")
+        .gte("tgl_retur", startDate)
+        .lte("tgl_retur", endDate)
+        .range(from, to)
+    );
+    pembayaranReturPenjualan = (returJual || []).reduce(
+      (acc, r) => acc + Number(r.total_nilai || 0),
+      0
+    );
+  } catch {
+    pembayaranReturPenjualan = 0;
+  }
+
+  const totalPenerimaan =
+    penerimaanPenjualan + penerimaanRetur + penerimaanPendapatanLain;
+  const totalPembayaran =
+    pembayaranPembelian + pembayaranPengeluaran + pembayaranReturPenjualan;
   const kasBersihOperasi = totalPenerimaan - totalPembayaran;
 
   // ── Pendanaan: penambahan saldo kas admin dari owner ──
@@ -562,9 +528,11 @@ export async function generateArusKas(
     arus_operasi: {
       penerimaan_penjualan_tunai: penerimaanPenjualan,
       penerimaan_retur: penerimaanRetur,
+      penerimaan_pendapatan_lain: penerimaanPendapatanLain,
       total_penerimaan: totalPenerimaan,
       pembayaran_pembelian: pembayaranPembelian,
       pembayaran_pengeluaran: pembayaranPengeluaran,
+      pembayaran_retur_penjualan: pembayaranReturPenjualan,
       total_pembayaran: totalPembayaran,
       kas_bersih_operasi: kasBersihOperasi,
     },

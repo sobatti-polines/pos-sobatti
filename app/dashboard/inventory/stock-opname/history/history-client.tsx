@@ -4,7 +4,7 @@ import { useState, useMemo, useDeferredValue, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ClipboardList, ChevronDown, ChevronRight, Loader2, Search, X, FileText } from "lucide-react";
-import { exportToCSV, exportToPDF, generateOpnameTemplate, yieldToPaint } from "@/lib/export-utils";
+import { exportToCSV, exportToPDF, generateOpnameTemplate, yieldToPaint, type OpnameGroupBy } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,7 +43,13 @@ interface OpnameItem {
   klasifikasi: string | null;
   harga_pokok_snap: number | null;
   keterangan: string | null;
-  produk: { nama_produk: string; sku: string | null } | null;
+  produk: {
+    nama_produk: string;
+    sku: string | null;
+    lokasi_area?: { nama: string } | null;
+    merk?: { nama: string } | null;
+    kategori?: { nama: string } | null;
+  } | null;
 }
 
 interface SesiRecord {
@@ -370,6 +376,7 @@ export default function OpnameHistoryClient({
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [dateFilter, setDateFilter] = useState({ start: "", end: "" });
   const [statusFilter, setStatusFilter] = useState("aktif");
+  const [groupBy, setGroupBy] = useState<OpnameGroupBy>("area");
 
   const handleRefresh = useCallback(() => {
     router.refresh();
@@ -549,19 +556,37 @@ export default function OpnameHistoryClient({
     const items = sesi.stok_opname ?? [];
     if (items.length === 0) return;
 
-    const products = items.map((item) => ({
-      id: item.id_produk,
-      nama_produk: item.produk?.nama_produk || "Produk dihapus",
-      stok: item.stok_sistem,
-      stok_gudang: 0,
-      barcode: null as string | null,
-      lokasi: null as string | null,
+    const groupValue = (item: OpnameItem) => {
+      if (groupBy === "kategori") return item.produk?.kategori?.nama || "Tanpa Kategori";
+      if (groupBy === "merk") return item.produk?.merk?.nama || "Tanpa Merk";
+      return item.produk?.lokasi_area?.nama || "Tanpa Lokasi";
+    };
+
+    const grouped = new Map<string, OpnameItem[]>();
+    for (const item of items) {
+      const key = groupValue(item);
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(item);
+    }
+    const sortedGroups = Array.from(grouped.keys()).sort((a, b) => a.localeCompare(b, "id"));
+
+    const sections = sortedGroups.map((groupName) => ({
+      area: groupName === "Tanpa Lokasi" ? "Umum" : groupName,
+      products: grouped.get(groupName)!.map((item) => ({
+        id: item.id_produk,
+        nama_produk: item.produk?.nama_produk || "Produk dihapus",
+        stok: item.stok_sistem,
+        stok_gudang: item.stok_sistem_gudang ?? 0,
+        barcode: null as string | null,
+        lokasi: item.produk?.lokasi_area?.nama ?? null,
+      })),
     }));
 
     await generateOpnameTemplate(
-      [{ area: "Semua", products }],
+      sections,
       formatDate(sesi.tgl_sesi),
-      sesi.no_sesi
+      sesi.no_sesi,
+      { groupBy }
     );
   };
 
@@ -583,6 +608,19 @@ export default function OpnameHistoryClient({
                   className="pl-9 w-full"
                 />
               </div>
+            </div>
+            <div className="flex flex-col gap-1.5 w-full md:w-44">
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Kelompokkan Template</label>
+              <select
+                aria-label="Kelompokkan template per"
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as OpnameGroupBy)}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+              >
+                <option value="area">Per Area</option>
+                <option value="kategori">Per Kategori</option>
+                <option value="merk">Per Merk</option>
+              </select>
             </div>
             <div className="flex flex-col gap-1.5 w-full md:w-44">
               <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Status</label>

@@ -1,6 +1,6 @@
 # Rencana Perbaikan Modul Laporan Laba Rugi
 
-Status: **belum diimplementasi**. Dokumen ini adalah rencana kerja. Tidak ada file kode yang diubah saat dokumen ini dibuat.
+Status: **Tahap 1–4 sudah diimplementasi** (16 Desember 2026). Dokumen ini disimpan sebagai catatan rencana.
 
 Dasar audit: `lib/laporan-keuangan.ts`, `app/dashboard/laporan/laba-rugi/**`, `app/dashboard/keuangan/pengeluaran/**`, `app/dashboard/settings/keuangan/**`, `supabase/schema_dump.sql`, dan migration terkait.
 
@@ -33,6 +33,8 @@ Rencana ini memakai default berikut supaya bisa langsung dikerjakan:
 6. **Kategori beban**: ditambah lewat migration INSERT saja (tidak menghapus data lama) + UI kelola kategori.
 7. **Nama perusahaan di laporan**: ambil dari `pengaturan` (store settings) yang sudah dipakai halaman ini, dengan fallback teks tetap.
 8. **Titik awal akumulasi**: 1 Januari tahun berjalan.
+9. **Identitas laporan**: nama toko di header diambil dari pengaturan toko cabang (`store.nama_toko`). Jangan hardcode nama toko pusat. Format header mengikuti referensi toko pusat: `LAPORAN LABA/RUGI (Nama Toko Cabang)` dan `PERIODE Agustus 2026`.
+10. **Tampilan**: dua kolom angka (**Bulan Ini** dan **Akumulasi s/d Bulan Ini**) di samping kolom keterangan, tanpa scroll internal di desktop. Detail ada di bagian 4.6.
 
 Bila ada yang tidak setuju, koreksi nomor di atas sebelum implementasi dimulai.
 
@@ -97,10 +99,10 @@ Urutan kerja di dalam fungsi:
 
 | No | Perubahan |
 | --- | --- |
-| E16 | Toolbar: `Select` Bulan (Januari–Desember) + `Select` Tahun (5 tahun terakhir) + tombol "Tampilkan Laporan" |
-| E17 | Tabel 3 kolom: **Keterangan / Bulan Ini / Akumulasi** (`tabular-nums`, `Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR" })`) |
-| E18 | Struktur baris baru: Penjualan, Retur Penjualan, Diskon, Pendapatan Bersih, HPP, **Laba Kotor**, Beban Operasional (per kategori, dikelompokkan), Total Beban, **Laba Bersih**, Pendapatan Luar Usaha, **Laba Bersih Setelah Pendapatan Lain** |
-| E19 | Blok "Informasi Tambahan" (Selisih Kas) di bawah laba bersih, gaya muted, tidak masuk hitungan |
+| E16 | Toolbar: `Select` Bulan (Januari–Desember) + `Select` Tahun (5 tahun terakhir) + tombol "Tampilkan Laporan", dalam satu baris ringkas |
+| E17 | Tabel dengan kolom keterangan + **2 kolom angka**: **Bulan Ini** / **Akumulasi s/d Bulan Ini** (`tabular-nums`, `Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR" })`). Kedua kolom angka selalu tampil berdampingan sesuai gambar referensi toko pusat |
+| E18 | Struktur baris baru mengikuti referensi: Penjualan Barang Dagangan, Retur Penjualan, Diskon Penjualan, **Jumlah Penjualan**, HPP Barang Dagangan, **Jumlah Harga Pokok Penjualan**, **Laba Kotor**, Biaya Usaha (per kategori, dikelompokkan), Total Biaya Usaha, Pendapatan di Luar Usaha, **Laba Bersih Usaha** |
+| E19 | Blok "Informasi Tambahan" (Selisih Kas) tidak masuk hitungan laba. Karena syarat tanpa scroll, tampilkan ringkas di catatan kaki/CaLK atau di bawah tabel dengan tinggi kecil; jangan menambah tinggi berlebihan |
 | E20 | Banner peringatan bila `hpp_kosong.jumlah_item > 0` |
 | E21 | Export: CSV + Excel + PDF lewat `ExportDropdown` (`onExportExcel`, `onExportPDF`). Isi kolom = Keterangan, Bulan Ini, Akumulasi |
 | E22 | Header cetak: nama toko dari `store`, periode "Januari 2026" dan "Akumulasi s/d Desember 2026" |
@@ -114,7 +116,20 @@ Urutan kerja di dalam fungsi:
 | E25 | `app/dashboard/keuangan/pengeluaran/pengeluaran-client.tsx` | Select kategori dikelompokkan per `kelompok` (optgroup atau label grup) |
 | E26 | `app/dashboard/keuangan/pengeluaran/actions.ts` | `getKategoriBeban()` sudah memilih `kelompok`; tidak diubah selain penyesuaian tipe bila perlu |
 
-### 4.6 Pengaturan
+### 4.6 Kebutuhan UI/UX (user 60 tahun, referensi toko pusat)
+
+Wajib diterapkan di `laba-rugi-client.tsx` dan `page.tsx`:
+
+| No | Syarat | Detail |
+| --- | --- | --- |
+| U1 | Dua kolom angka | Kolom **Bulan Ini** dan **Akumulasi s/d Bulan Ini** tampil berdampingan di kanan keterangan. Tidak ada tab atau toggle untuk pindah kolom |
+| U2 | Tanpa scroll internal | Hapus kontainer `overflow-y-auto` di dalam kartu laporan. Semua baris utama (Penjualan s/d Laba Bersih Usaha) terlihat sekaligus di layar desktop 1366×768 tanpa scroll. Jika layar lebih kecil, halaman boleh bergulir biasa, bukan area scroll tersembunyi |
+| U3 | Ringkas dan mudah dibaca | Jarak antar baris rapat tapi tidak menumpuk; nominal memakai `tabular-nums` rata kanan; baris total (**Jumlah Penjualan**, **Laba Kotor**, **Laba Bersih Usaha**) tebal dan kontras tinggi. Ukuran teks nyaman untuk usia 60 tahun (minimal 14px untuk isi, 18–20px untuk laba bersih) |
+| U4 | Header toko cabang | Judul dan periode mengikuti referensi: `LAPORAN LABA/RUGI (Nama Toko Cabang)` dan `PERIODE <Bulan> <Tahun>`. Nama diambil dari pengaturan toko, bukan teks tetap toko pusat |
+| U5 | Filter sederhana | Hanya Bulan, Tahun, dan tombol "Tampilkan Laporan". Tanpa input tanggal bebas |
+| U6 | Cetak | Hasil cetak tetap rapi, tanda tangan dipertahankan, dan tabel tidak terpotong |
+
+### 4.7 Pengaturan
 
 | No | File | Perubahan |
 | --- | --- | --- |
@@ -195,11 +210,12 @@ Informasi Tambahan (tidak memengaruhi laba)
 10. E25, E27, E28, A6: UI dan action kategori.
 11. Cek `npm run lint` dan `npm run build`.
 
-**Tahap 4 — Ditunda / perlu keputusan terpisah**
-12. A7 + A8 (`sumber_hpp`, HPP manual).
-13. A9, A10 (retur penjualan, pendapatan lain).
+**Tahap 4 — Selesai (disetujui 16 Desember 2026)**
+12. A7 + A8 (`sumber_hpp`, HPP manual): migration `20261216110000_sumber_hpp_manual.sql`, form Koreksi HPP di Riwayat Transaksi.
+13. A9 (retur penjualan): migration `20261216120000_retur_penjualan.sql`, halaman `/dashboard/keuangan/retur-penjualan`.
+14. A10 (pendapatan lain): migration `20261216130000_pendapatan_lain.sql`, halaman `/dashboard/keuangan/pendapatan-lain`.
 
-Jangan kerjakan Tahap 4 sebelum Tahap 1–3 stabil dan ada persetujuan.
+Keputusan Tahap 4: HPP manual hanya Pemilik/Admin Keuangan; refund retur Tunai lewat Kas Admin dan non-tunai mengurangi Kas Bank; pendapatan di luar usaha menambah laba bersih.
 
 ---
 

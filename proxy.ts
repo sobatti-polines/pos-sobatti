@@ -38,6 +38,8 @@ const ADMIN_KEUANGAN_ALLOWED = [
   "/dashboard/keuangan/arus-kas",
   "/dashboard/keuangan/kas-admin",
   "/dashboard/keuangan/pengeluaran",
+  "/dashboard/keuangan/retur-penjualan",
+  "/dashboard/keuangan/pendapatan-lain",
   "/dashboard/laporan-kasir",
   "/dashboard/settings/keuangan",
   "/dashboard/label-generator",

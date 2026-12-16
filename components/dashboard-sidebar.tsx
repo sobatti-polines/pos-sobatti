@@ -359,6 +359,20 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                   </Link>
                 )}
                 {isFinancial && (
+                  <Link href="/dashboard/keuangan/retur-penjualan" className={linkClass("/dashboard/keuangan/retur-penjualan")}>
+                    <RotateCcw className="w-5 h-5" />
+                    <span className="text-sm">Retur Penjualan</span>
+                    <NavLinkPending />
+                  </Link>
+                )}
+                {isFinancial && (
+                  <Link href="/dashboard/keuangan/pendapatan-lain" className={linkClass("/dashboard/keuangan/pendapatan-lain")}>
+                    <TrendingUp className="w-5 h-5" />
+                    <span className="text-sm">Pendapatan Lain</span>
+                    <NavLinkPending />
+                  </Link>
+                )}
+                {isFinancial && (
                   <Link href="/dashboard/keuangan/arus-kas" className={linkClass("/dashboard/keuangan/arus-kas")}>
                     <ArrowLeftRight className="w-5 h-5" />
                     <span className="text-sm">Arus Kas</span>

@@ -424,11 +424,11 @@ export async function getKategoriBeban() {
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
 
-  // Semua kategori beban ditampilkan (ATK, Konsumsi, Kebersihan, dll).
-  // Kategori baru cukup ditambahkan di tabel kategori_beban.
+  // Semua kategori beban ditampilkan, diurutkan per kelompok lalu nama.
   const { data, error } = await supabase
     .from("kategori_beban")
-    .select("id, nama, kelompok")
+    .select("id, nama, kelompok, aktif")
+    .order("kelompok", { ascending: true })
     .order("nama", { ascending: true });
 
   if (error) {
@@ -440,6 +440,7 @@ export async function getKategoriBeban() {
     id: Number(r.id),
     nama: r.nama,
     kelompok: r.kelompok ?? null,
+    aktif: r.aktif !== false,
   }));
 
   return { data: rows };

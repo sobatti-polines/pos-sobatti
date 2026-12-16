@@ -402,6 +402,20 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                             <NavLinkPending />
                           </Link>
                         )}
+                        {isFinancial && (
+                          <Link href="/dashboard/keuangan/retur-penjualan" className={linkClass("/dashboard/keuangan/retur-penjualan")} onClick={() => setIsOpen(false)}>
+                            <RotateCcw className="w-5 h-5" />
+                            <span>Retur Penjualan</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
+                        {isFinancial && (
+                          <Link href="/dashboard/keuangan/pendapatan-lain" className={linkClass("/dashboard/keuangan/pendapatan-lain")} onClick={() => setIsOpen(false)}>
+                            <TrendingUp className="w-5 h-5" />
+                            <span>Pendapatan Lain</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
                         <Link href="/dashboard/keuangan/arus-kas" className={linkClass("/dashboard/keuangan/arus-kas")} onClick={() => setIsOpen(false)}>
                           <ArrowLeftRight className="w-5 h-5" />
                           <span>Arus Kas</span>

@@ -33,7 +33,7 @@ import {
 } from "./actions";
 import { z } from "zod";
 import ImportCSVModal from "@/components/import-csv-modal";
-import { exportToCSV, generateOpnameTemplate, yieldToPaint } from "@/lib/export-utils";
+import { exportToCSV, generateOpnameTemplate, yieldToPaint, type OpnameGroupBy } from "@/lib/export-utils";
 
 /* ------------------------------------------------------------------ */
 /*  Zod schemas                                                        */
@@ -80,6 +80,8 @@ interface Product {
   sku?: string | null;
   harga_pokok_avco?: number | null;
   lokasi_area: { nama: string } | null;
+  merk: { nama: string } | null;
+  kategori: { nama: string } | null;
 }
 
 interface SesiInfo {
@@ -241,7 +243,7 @@ function ProductCombo({
   };
 
   return (
-    <div className="relative min-w-[200px]">
+    <div className="relative w-full min-w-0">
       <input
         ref={inputRef}
         value={searchText}
@@ -415,6 +417,52 @@ function Step2({
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [filterMerk, setFilterMerk] = useState("all");
+  const [filterArea, setFilterArea] = useState("all");
+  const [filterKategori, setFilterKategori] = useState("all");
+  const [groupBy, setGroupBy] = useState<OpnameGroupBy>("area");
+
+  const merkOptions = useMemo(
+    () =>
+      Array.from(new Set(products.map((p) => p.merk?.nama || "Tanpa Merk"))).sort((a, b) =>
+        a.localeCompare(b, "id")
+      ),
+    [products]
+  );
+  const areaOptions = useMemo(
+    () =>
+      Array.from(new Set(products.map((p) => p.lokasi_area?.nama || "Tanpa Lokasi"))).sort((a, b) =>
+        a.localeCompare(b, "id")
+      ),
+    [products]
+  );
+  const kategoriOptions = useMemo(
+    () =>
+      Array.from(new Set(products.map((p) => p.kategori?.nama || "Tanpa Kategori"))).sort((a, b) =>
+        a.localeCompare(b, "id")
+      ),
+    [products]
+  );
+
+  const cocokFilterCetak = useCallback(
+    (p: Product) => {
+      const merk = p.merk?.nama || "Tanpa Merk";
+      const area = p.lokasi_area?.nama || "Tanpa Lokasi";
+      const kategori = p.kategori?.nama || "Tanpa Kategori";
+      return (
+        (filterMerk === "all" || merk === filterMerk) &&
+        (filterArea === "all" || area === filterArea) &&
+        (filterKategori === "all" || kategori === filterKategori)
+      );
+    },
+    [filterMerk, filterArea, filterKategori]
+  );
+
+  const printProductCount = useMemo(() => {
+    const ids = new Set(items.filter((i) => i.id_produk > 0).map((i) => i.id_produk));
+    const base = ids.size > 0 ? products.filter((p) => ids.has(p.id)) : products;
+    return base.filter(cocokFilterCetak).length;
+  }, [items, products, cocokFilterCetak]);
 
   const addItem = () => {
     setDirty(true);
@@ -456,6 +504,24 @@ function Step2({
       // Buang baris kosong (id_produk = 0) agar daftar rapi.
       return [...prev.filter((i) => i.id_produk > 0), ...baru];
     });
+  };
+
+  const hapusSemuaProduk = () => {
+    if (items.filter((i) => i.id_produk > 0).length === 0) return;
+    if (!window.confirm("Hapus semua produk dari daftar stok opname ini?")) return;
+    setDirty(true);
+    setServerError("");
+    setItems([
+      {
+        id_produk: 0,
+        stok_sistem: 0,
+        stok_sistem_gudang: 0,
+        stok_fisik: 0,
+        stok_fisik_gudang: 0,
+        klasifikasi: "",
+        keterangan: "",
+      },
+    ]);
   };
 
   const handleProductSelect = useCallback(
@@ -637,35 +703,49 @@ function Step2({
     // Gunakan produk yang sudah ada di sesi ini (items yang sudah dipilih)
     // atau fallback ke semua produk
     const selectedIds = new Set(items.filter((i) => i.id_produk > 0).map((i) => i.id_produk));
-    const productList = selectedIds.size > 0
+    const productList = (selectedIds.size > 0
       ? products.filter((p) => selectedIds.has(p.id))
-      : products;
+      : products
+    ).filter(cocokFilterCetak);
 
-    // Group by lokasi_area
+    if (productList.length === 0) {
+      setServerError("Tidak ada produk yang cocok dengan filter cetak.");
+      return;
+    }
+    setServerError("");
+
+    // Group by pilihan pengguna (area / kategori / merk)
+    const groupValue = (p: Product) => {
+      if (groupBy === "kategori") return p.kategori?.nama || "Tanpa Kategori";
+      if (groupBy === "merk") return p.merk?.nama || "Tanpa Merk";
+      return p.lokasi_area?.nama || "Tanpa Lokasi";
+    };
     const grouped = new Map<string, typeof productList>();
     for (const p of productList) {
-      const area = p.lokasi_area?.nama || "Tanpa Lokasi";
-      if (!grouped.has(area)) grouped.set(area, []);
-      grouped.get(area)!.push(p);
+      const key = groupValue(p);
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(p);
     }
 
-    // Sort areas alphabetically
-    const sortedAreas = Array.from(grouped.keys()).sort((a, b) => a.localeCompare(b));
+    // Sort groups alphabetically
+    const sortedGroups = Array.from(grouped.keys()).sort((a, b) => a.localeCompare(b, "id"));
 
-    // Build array per area → 1 PDF
-    const areaProducts = sortedAreas.map((areaName) => ({
-      area: areaName === "Tanpa Lokasi" ? "Umum" : areaName,
-      products: grouped.get(areaName)!.map((p) => ({
+    // Build array per grup → 1 PDF
+    const areaProducts = sortedGroups.map((groupName) => ({
+      area: groupName === "Tanpa Lokasi" ? "Umum" : groupName,
+      products: grouped.get(groupName)!.map((p) => ({
         id: p.id,
         nama_produk: p.nama_produk,
         stok: p.stok ?? 0,
         stok_gudang: p.stok_gudang ?? 0,
         barcode: p.barcode,
-        lokasi: areaName === "Tanpa Lokasi" ? null : areaName,
+        lokasi: groupBy === "area"
+          ? (groupName === "Tanpa Lokasi" ? null : groupName)
+          : (p.lokasi_area?.nama ?? null),
       })),
     }));
 
-    await generateOpnameTemplate(areaProducts, formatDate(sesi.tgl_sesi), sesi.no_sesi);
+    await generateOpnameTemplate(areaProducts, formatDate(sesi.tgl_sesi), sesi.no_sesi, { groupBy });
   };
 
   const handleImportCSV = async (rows: Record<string, string>[]) => {
@@ -874,19 +954,86 @@ function Step2({
         </div>
       )}
 
+      {/* Filter cetak template */}
+      <div className="shrink-0 flex flex-wrap items-center gap-2 md:gap-3 px-6 py-2.5 border-b border-border bg-muted/20">
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+          Filter Cetak Template
+        </span>
+        <select
+          aria-label="Filter merk"
+          value={filterMerk}
+          onChange={(e) => setFilterMerk(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Merk</option>
+          {merkOptions.map((m) => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter area"
+          value={filterArea}
+          onChange={(e) => setFilterArea(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Area</option>
+          {areaOptions.map((a) => (
+            <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter kategori"
+          value={filterKategori}
+          onChange={(e) => setFilterKategori(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Kategori</option>
+          {kategoriOptions.map((k) => (
+            <option key={k} value={k}>{k}</option>
+          ))}
+        </select>
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider ml-1">
+          Kelompokkan per
+        </span>
+        <select
+          aria-label="Kelompokkan template per"
+          value={groupBy}
+          onChange={(e) => setGroupBy(e.target.value as OpnameGroupBy)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="area">Per Area</option>
+          <option value="kategori">Per Kategori</option>
+          <option value="merk">Per Merk</option>
+        </select>
+        <span className="text-xs text-muted-foreground">
+          {printProductCount} produk akan dicetak
+        </span>
+      </div>
+
       {/* Table */}
       <div className="flex-1 overflow-auto min-h-0">
-        <table className="w-full min-w-[800px]">
+        <table className="w-full min-w-[1050px] table-fixed">
+          <colgroup>
+            <col className="w-[40px]" />
+            <col className="w-[34%]" />
+            <col className="w-[105px]" />
+            <col className="w-[115px]" />
+            <col className="w-[155px]" />
+            <col className="w-[120px]" />
+            <col className="w-[120px]" />
+            <col className="w-[160px]" />
+            <col className="w-[40px]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-border/60 bg-muted/80 backdrop-blur-md sticky top-0 z-10">
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 w-10 text-center px-2">#</th>
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center px-2">#</th>
               <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left px-2">Produk</th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left px-2 w-[120px]">Lokasi</th>
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left px-2">Lokasi</th>
               <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center px-2">Sistem (Disp / Gdg)</th>
               <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center px-2">Fisik (Disp / Gdg)</th>
               <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center px-2">Selisih (Disp / Gdg)</th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center w-[130px] px-2">Klasifikasi</th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left w-[140px] px-2">Keterangan</th>
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-center px-2">Klasifikasi</th>
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left px-2">Keterangan</th>
               <th className="w-10 px-2" />
             </tr>
           </thead>
@@ -913,10 +1060,10 @@ function Step2({
                     {products.find((p) => p.id === item.id_produk)?.lokasi_area?.nama || "-"}
                   </td>
                   <td className="px-2 py-2 text-center align-top pt-4">
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="tabular-nums font-medium text-foreground">{item.stok_sistem || 0}</span>
+                    <div className="flex items-center justify-center gap-1">
+                      <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem || 0}</span>
                       <span className="text-muted-foreground">/</span>
-                      <span className="tabular-nums font-medium text-foreground">{item.stok_sistem_gudang || 0}</span>
+                      <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem_gudang || 0}</span>
                     </div>
                   </td>
                   <td className="px-2 py-2">
@@ -927,7 +1074,7 @@ function Step2({
                         step="any"
                         value={Number.isFinite(item.stok_fisik) ? item.stok_fisik : ""}
                         onChange={(e) => updateItem(idx, "stok_fisik", parseFloat(e.target.value) || 0)}
-                        className={inputBase + " tabular-nums font-medium text-center w-16 px-1"}
+                        className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
                         title="Fisik Display"
                       />
                       <span className="text-muted-foreground">/</span>
@@ -937,15 +1084,15 @@ function Step2({
                         step="any"
                         value={Number.isFinite(item.stok_fisik_gudang) ? item.stok_fisik_gudang : ""}
                         onChange={(e) => updateItem(idx, "stok_fisik_gudang", parseFloat(e.target.value) || 0)}
-                        className={inputBase + " tabular-nums font-medium text-center w-16 px-1"}
+                        className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
                         title="Fisik Gudang"
                       />
                     </div>
                   </td>
                   <td className="px-2 py-2 text-center align-top pt-4">
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex items-center justify-center gap-1">
                       <span
-                        className={`tabular-nums font-semibold px-2 py-0.5 rounded-full text-[12px] ${
+                        className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
                           selisih > 0
                             ? "bg-emerald-50 text-emerald-600"
                             : selisih < 0
@@ -957,7 +1104,7 @@ function Step2({
                         {selisih > 0 ? `+${selisih}` : selisih}
                       </span>
                       <span
-                        className={`tabular-nums font-semibold px-2 py-0.5 rounded-full text-[12px] ${
+                        className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
                           selisihGudang > 0
                             ? "bg-emerald-50 text-emerald-600"
                             : selisihGudang < 0
@@ -1042,6 +1189,16 @@ function Step2({
           >
             <PackagePlus className="w-4 h-4 mr-1.5" />
             Tambah Semua Produk
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full px-4 h-9 w-full md:w-auto text-destructive hover:text-destructive hover:bg-destructive/10"
+            onClick={hapusSemuaProduk}
+            disabled={items.filter((i) => i.id_produk > 0).length === 0}
+          >
+            <Trash2 className="w-4 h-4 mr-1.5" />
+            Hapus Semua Produk
           </Button>
         </div>
 

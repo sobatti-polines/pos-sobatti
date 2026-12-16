@@ -72,6 +72,7 @@ interface KategoriBebanRecord {
   id: number;
   nama: string;
   kelompok: string | null;
+  aktif: boolean;
 }
 
 interface FormState {
@@ -279,7 +280,7 @@ export default function PengeluaranClient({
       onChange: setKategoriFilter,
       options: kategoriBeban.map((k) => ({
         value: String(k.id),
-        label: k.nama,
+        label: k.aktif ? k.nama : `${k.nama} (Nonaktif)`,
       })),
     },
     {
@@ -421,10 +422,15 @@ export default function PengeluaranClient({
     },
   ];
 
-  const kategoriOptions = kategoriBeban.map((k) => ({
-    value: String(k.id),
-    label: k.nama,
-  }));
+  const kategoriGroups = Array.from(
+    kategoriBeban.reduce((map, item) => {
+      const kelompok = item.kelompok?.trim() || "Lainnya";
+      const items = map.get(kelompok) ?? [];
+      items.push(item);
+      map.set(kelompok, items);
+      return map;
+    }, new Map<string, KategoriBebanRecord[]>())
+  ).sort(([a], [b]) => a.localeCompare(b, "id"));
 
   const details = editing ? (
     <>
@@ -589,10 +595,21 @@ export default function PengeluaranClient({
                 disabled={isPending}
               >
                 <option value="">Pilih kategori...</option>
-                {kategoriOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
+                {kategoriGroups.map(([kelompok, items]) => (
+                  <optgroup key={kelompok} label={kelompok}>
+                    {items.map((k) => (
+                      <option
+                        key={k.id}
+                        value={String(k.id)}
+                        disabled={
+                          !k.aktif && String(k.id) !== form.id_kategori_beban
+                        }
+                      >
+                        {k.nama}
+                        {!k.aktif ? " (Nonaktif)" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </Select>
             </div>

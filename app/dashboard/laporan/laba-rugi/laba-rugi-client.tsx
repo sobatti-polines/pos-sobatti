@@ -1,16 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { format } from "date-fns";
-import { Printer, Search, Loader2, AlertCircle } from "lucide-react";
+import { Printer, Search, Loader2, AlertCircle, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { fetchLabaRugi } from "./actions";
-import { exportToCSV, yieldToPaint } from "@/lib/export-utils";
+import { yieldToPaint } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { terbilangRupiah } from "@/lib/terbilang";
 import type { StoreSettings } from "@/lib/store-settings";
+import type { LabaRugiReport } from "@/lib/laporan-laba-rugi";
+import {
+  buildRowsLabaRugi,
+  exportLabaRugiCSV,
+  exportLabaRugiExcel,
+  exportLabaRugiPDF,
+  NAMA_BULAN,
+  type LabaRugiRow,
+} from "./export-laba-rugi";
 
 function formatIDR(n: number) {
   return new Intl.NumberFormat("id-ID", {
@@ -21,27 +29,62 @@ function formatIDR(n: number) {
   }).format(n);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export default function LabaRugiClient({ initialData, store }: { initialData: any; store?: StoreSettings | null }) {
-  const [start, setStart] = useState(initialData?.periode?.start || "");
-  const [end, setEnd] = useState(initialData?.periode?.end || "");
-  const [data, setData] = useState(initialData);
+function rowClass(kind: LabaRugiRow["kind"]) {
+  switch (kind) {
+    case "group":
+      return "bg-muted/60 font-bold uppercase text-[12px] md:text-[13px] tracking-wide";
+    case "item":
+      return "border-b border-dashed border-border/70";
+    case "subtotal":
+      return "border-t border-foreground/40 font-semibold";
+    case "total":
+      return "border-y-2 border-foreground bg-muted/40 font-bold text-[15px] md:text-base";
+    case "grand":
+      return "border-y-2 border-foreground bg-primary/10 font-bold text-[18px] md:text-[20px]";
+  }
+}
+
+export default function LabaRugiClient({
+  initialData,
+  store,
+  initialBulan,
+  initialTahun,
+}: {
+  initialData: LabaRugiReport | null;
+  store?: StoreSettings | null;
+  initialBulan: number;
+  initialTahun: number;
+}) {
+  const storeName = store?.nama_toko?.trim() || "Putra Logam Kencana";
+  const [bulan, setBulan] = useState(
+    initialData?.periode?.bulan ?? initialBulan
+  );
+  const [tahun, setTahun] = useState(
+    initialData?.periode?.tahun ?? initialTahun
+  );
+  const [data, setData] = useState<LabaRugiReport | null>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const baseYear = initialTahun;
+  const tahunOptions = Array.from({ length: 5 }, (_, i) => baseYear - 4 + i)
+    .sort((a, b) => b - a);
 
   const handleFetch = async () => {
     setLoading(true);
     setError("");
-    const res = await fetchLabaRugi(start, end);
-    if (res.data) {
+    const res = await fetchLabaRugi(Number(bulan), Number(tahun));
+    if (res && "data" in res && res.data) {
       setData(res.data);
     } else {
-      setError(res.error || "Laporan tidak dapat dimuat. Silakan coba lagi.");
+      setError(
+        (res && "error" in res ? res.error : "") ||
+          "Laporan tidak dapat dimuat. Silakan coba lagi."
+      );
     }
     setLoading(false);
   };
-
-  const [isExporting, setIsExporting] = useState(false);
 
   // Spinner export: ditampilkan di ExportDropdown supaya klik langsung terlihat.
   const jalankanExport = async (kerja: () => Promise<void>) => {
@@ -54,227 +97,282 @@ export default function LabaRugiClient({ initialData, store }: { initialData: an
     }
   };
 
-  const handleExport = async () => {
-    if (!data) return;
-    const headers = ["Kategori", "Item", "Jumlah"];
-    const rows: Array<[string, string, number]> = [
-      ["PENDAPATAN", "Penjualan Kotor", data.pendapatan.penjualan_kotor],
-      ["PENDAPATAN", "Diskon Penjualan (-)", data.pendapatan.diskon],
-      ["PENDAPATAN", "Total Pendapatan Bersih", data.pendapatan.pendapatan_bersih],
-      ["BIAYA", "Total HPP / Beban Pokok (-)", data.biaya.hpp],
-      ["HASIL", "Laba Kotor", data.hasil.laba_kotor],
-    ];
-
-    // Beban per kategori
-    if (data.biaya.beban && data.biaya.beban.length > 0) {
-      for (const b of data.biaya.beban) {
-        rows.push(["BEBAN", b.nama, b.jumlah]);
-      }
-    }
-    rows.push(["BEBAN", "Total Beban Operasional (-)", data.hasil.beban_operasional]);
-
-    // Penyesuaian
-    if (data.penyesuaian) {
-      if (data.penyesuaian.selisih_kas !== 0) {
-        rows.push(["PENYESUAIAN", "Selisih Kas", data.penyesuaian.selisih_kas]);
-      }
-      if (data.penyesuaian.koreksi_stok !== 0) {
-        rows.push(["PENYESUAIAN", "Koreksi / Selisih Stok", data.penyesuaian.koreksi_stok]);
-      }
-    }
-
-    rows.push(["HASIL", "Laba / Rugi Bersih", data.hasil.laba_bersih]);
-    await exportToCSV(`laba-rugi-${start}-to-${end}`, headers, rows);
-  };
+  const rows = data ? buildRowsLabaRugi(data) : [];
+  const namaBulan = data
+    ? NAMA_BULAN[data.periode.bulan - 1] ?? ""
+    : "";
+  const hppKosong = data?.hpp_kosong ?? { jumlah_item: 0, jumlah_transaksi: 0 };
+  const calkNotes = data
+    ? [
+        "1. Laporan memakai HPP metode AVCO perpetual. Pendapatan dan beban dicatat sesuai periode transaksi.",
+        "2. Retur penjualan mengurangi penjualan dan HPP barang yang diretur.",
+        hppKosong.jumlah_item > 0
+          ? `3. Terdapat ${hppKosong.jumlah_item} item terjual dengan HPP Rp 0 pada periode ini. HPP dapat dikoreksi lewat Riwayat Transaksi.`
+          : "3. Tidak ada item terjual dengan HPP Rp 0 pada periode ini.",
+        "4. Pendapatan di luar usaha dicatat dari modul Pendapatan Lain dan menambah laba bersih.",
+        "5. Selisih kas tutup kasir hanya informasi tambahan dan tidak memengaruhi laba.",
+        "6. Piutang dan hutang 0 karena transaksi diselesaikan saat itu. Kas Bank/QRIS adalah akumulasi penjualan non-tunai.",
+      ]
+    : [];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-background border border-border rounded-[12px] shadow-[0_1px_3px_rgba(0,55,112,0.08)] overflow-hidden relative w-full print-area print:border-none print:shadow-none print:bg-transparent">
-      <div className="shrink-0 flex flex-col items-start xl:flex-row xl:items-center justify-between p-4 lg:p-6 border-b border-border bg-transparent gap-4 print:hidden">
-        <div className="flex-1 flex flex-col xl:flex-row items-stretch xl:items-center gap-3 w-full">
-          <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-2 bg-muted/50 p-1 rounded-lg border border-border w-full xl:w-auto">
-            <div className="flex items-center justify-between sm:justify-start gap-2 px-2 py-1 xl:py-0">
-              <Label htmlFor="start" className="text-[11px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">Tanggal Mulai</Label>
-              <Input id="start" type="date" value={start} onChange={(e) => setStart(e.target.value)} className="w-full sm:w-[150px] h-9 text-sm bg-background" />
-            </div>
-            <div className="flex items-center justify-between sm:justify-start gap-2 px-2 py-1 xl:py-0 border-t xl:border-t-0 xl:border-l border-border xl:pl-3">
-              <Label htmlFor="end" className="text-[11px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">Tanggal Akhir</Label>
-              <Input id="end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="w-full sm:w-[150px] h-9 text-sm bg-background" />
-            </div>
-            <Button onClick={handleFetch} disabled={loading} className="h-9 font-medium rounded-md px-4 flex-1 sm:flex-none bg-primary text-primary-foreground hover:bg-primary/90">
-              {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Search className="w-4 h-4 mr-2" />}
-              Tampilkan Laporan
-            </Button>
+    <div className="bg-background border border-border rounded-[12px] shadow-[0_1px_3px_rgba(0,55,112,0.08)] relative w-full print-area print:border-none print:shadow-none print:bg-transparent">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border print:hidden">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="bulan" className="text-sm font-medium">
+              Bulan
+            </Label>
+            <Select
+              id="bulan"
+              value={bulan}
+              onChange={(e) => setBulan(Number(e.target.value))}
+              disabled={loading}
+              className="h-9 w-[140px] text-base"
+            >
+              {NAMA_BULAN.map((nama, idx) => (
+                <option key={nama} value={idx + 1}>
+                  {nama}
+                </option>
+              ))}
+            </Select>
           </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="tahun" className="text-sm font-medium">
+              Tahun
+            </Label>
+            <Select
+              id="tahun"
+              value={tahun}
+              onChange={(e) => setTahun(Number(e.target.value))}
+              disabled={loading}
+              className="h-9 w-[100px] text-base"
+            >
+              {tahunOptions.map((th) => (
+                <option key={th} value={th}>
+                  {th}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Button
+            onClick={handleFetch}
+            disabled={loading}
+            className="h-9 font-medium rounded-md px-4 text-sm"
+          >
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+            ) : (
+              <Search className="w-4 h-4 mr-2" />
+            )}
+            Tampilkan Laporan
+          </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 xl:ml-4 shrink-0 w-full xl:w-auto">
-          <ExportDropdown onExportCSV={() => jalankanExport(handleExport)} isLoading={isExporting} className="flex-1 md:flex-none" />
-          <Button variant="outline" className="rounded-full px-4 h-10 gap-2 flex-1 md:flex-none" onClick={() => window.print()}>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportDropdown
+            onExportCSV={() =>
+              data &&
+              jalankanExport(async () => {
+                await exportLabaRugiCSV(data);
+              })
+            }
+            onExportExcel={() =>
+              data &&
+              jalankanExport(async () => {
+                await exportLabaRugiExcel(data);
+              })
+            }
+            onExportPDF={() =>
+              data &&
+              jalankanExport(async () => {
+                await exportLabaRugiPDF(data, storeName);
+              })
+            }
+            isLoading={isExporting}
+            disabled={!data || loading}
+          />
+          <Button
+            variant="outline"
+            className="rounded-full px-4 h-9 gap-2"
+            onClick={() => window.print()}
+            disabled={!data || loading}
+          >
             <Printer className="w-4 h-4" /> Cetak Laporan
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto min-h-0 relative">
+      <div className="relative">
         {loading && (
-          <div className="flex items-center justify-center py-20">
+          <div className="flex items-center justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
         )}
 
         {error && !loading && (
-          <div className="p-6 lg:p-8">
-            <div className="p-4 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg flex items-center gap-2 max-w-7xl mx-auto">
-              <AlertCircle className="w-4 h-4" />
+          <div className="p-4">
+            <div className="p-4 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
             </div>
           </div>
         )}
 
         {!data && !loading && !error && (
-          <div className="text-center py-20 px-4">
+          <div className="text-center py-16 px-4">
             <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground mx-auto mb-4">
               <Search className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-medium text-foreground mb-1">Belum ada data ditampilkan</h3>
+            <h3 className="text-lg font-medium text-foreground mb-1">
+              Belum ada data ditampilkan
+            </h3>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              {/* eslint-disable-next-line react/no-unescaped-entities */}
-              Silakan atur tanggal mulai dan tanggal akhir di atas, lalu klik "Tampilkan Laporan".
+              Pilih Bulan dan Tahun, lalu klik &quot;Tampilkan Laporan&quot;.
             </p>
           </div>
         )}
 
         {data && !loading && (
-          <div className="max-w-7xl mx-auto w-full p-6 lg:p-10">
-            {/* Print Header */}
-            <div className="hidden print:block pb-8 mb-10 text-center border-b border-border">
-              {store?.nama_toko && <p className="text-lg font-semibold uppercase tracking-widest">{store.nama_toko}</p>}
-              {store?.alamat && <p className="text-sm text-muted-foreground mt-1">{store.alamat}</p>}
-              {(store?.telepon || store?.email) && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  {store.telepon && <span>Telp: {store.telepon}</span>}
-                  {store.telepon && store.email && <span className="mx-2">|</span>}
-                  {store.email && <span>Email: {store.email}</span>}
-                </p>
-              )}
-              <h1 className="text-2xl font-bold uppercase tracking-widest mt-4">Laporan Laba Rugi</h1>
-              <p className="text-muted-foreground mt-1">
-                Periode: {format(new Date(data.periode.start), "dd MMM yyyy")} - {format(new Date(data.periode.end), "dd MMM yyyy")}
+          <div className="w-full max-w-6xl mx-auto p-2.5 md:p-3">
+            {/* Header laporan */}
+            <div className="pb-1.5 mb-1.5 border-b-2 border-foreground">
+              <h2 className="text-base md:text-lg font-bold uppercase tracking-wide">
+                LAPORAN LABA/RUGI ({storeName.toUpperCase()})
+              </h2>
+              <p className="text-sm md:text-base font-semibold mt-0.5">
+                PERIODE {namaBulan.toUpperCase()} {data.periode.tahun}
               </p>
             </div>
 
-            <div className="space-y-10 text-sm">
-              {/* PENDAPATAN */}
-              <div className="space-y-6">
-                <h3 className="font-bold text-base uppercase border-b border-foreground pb-2">Pendapatan</h3>
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span>Penjualan</span>
-                    <span className="tabular-nums">{formatIDR(data.pendapatan.penjualan_kotor)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-muted-foreground">
-                    <span>Diskon Penjualan</span>
-                    <span className="tabular-nums">({formatIDR(data.pendapatan.diskon)})</span>
-                  </div>
-                  <div className="flex justify-between items-center pt-4 border-t border-border mt-2">
-                    <span className="font-medium">Pendapatan Bersih</span>
-                    <span className="font-medium tabular-nums">{formatIDR(data.pendapatan.pendapatan_bersih)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* BEBAN POKOK PENJUALAN */}
-              <div className="space-y-6">
-                <h3 className="font-bold text-base uppercase border-b border-foreground pb-2">Beban Pokok Penjualan</h3>
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span>Harga Pokok Penjualan</span>
-                    <span className="tabular-nums">({formatIDR(data.biaya.hpp)})</span>
-                  </div>
-                  <div className="flex justify-between items-center pt-4 border-t border-border mt-2">
-                    <span className="font-bold">Laba Kotor</span>
-                    <span className="font-bold text-base tabular-nums border-b-2 border-foreground">{formatIDR(data.hasil.laba_kotor)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* BEBAN OPERASIONAL */}
-              <div className="space-y-6">
-                <h3 className="font-bold text-base uppercase border-b border-foreground pb-2">Beban Operasional</h3>
-                <div className="space-y-3">
-                  {data.biaya.beban && data.biaya.beban.length > 0 ? (
-                    data.biaya.beban.map((b: { nama: string; jumlah: number }, idx: number) => (
-                      <div key={idx} className="flex justify-between items-center text-muted-foreground">
-                        <span className="pl-3">{b.nama}</span>
-                        <span className="tabular-nums">({formatIDR(b.jumlah)})</span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="flex justify-between items-center text-muted-foreground">
-                      <span>Belum ada pengeluaran tercatat</span>
-                      <span className="tabular-nums">(Rp 0)</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center pt-4 border-t border-border mt-2">
-                    <span className="font-medium">Total Beban Operasional</span>
-                    <span className="font-medium tabular-nums">({formatIDR(data.hasil.beban_operasional)})</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* PENYESUAIAN */}
-              {data.penyesuaian && (data.penyesuaian.selisih_kas !== 0 || data.penyesuaian.koreksi_stok !== 0) && (
-                <div className="space-y-6">
-                  <h3 className="font-bold text-base uppercase border-b border-foreground pb-2">Penyesuaian</h3>
-                  <div className="space-y-3">
-                    {data.penyesuaian.selisih_kas !== 0 && (
-                      <div className="flex justify-between items-center">
-                        <span>Selisih Kas (Tutup Kasir)</span>
-                        <span className={`tabular-nums ${data.penyesuaian.selisih_kas >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {data.penyesuaian.selisih_kas >= 0 ? '+' : ''}{formatIDR(data.penyesuaian.selisih_kas)}
-                        </span>
-                      </div>
-                    )}
-                    {data.penyesuaian.koreksi_stok !== 0 && (
-                      <div className="flex justify-between items-center">
-                        <span>Koreksi / Selisih Stok (Opname & Retur)</span>
-                        <span className={`tabular-nums ${data.penyesuaian.koreksi_stok >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {data.penyesuaian.koreksi_stok >= 0 ? '+' : ''}{formatIDR(data.penyesuaian.koreksi_stok)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* LABA BERSIH */}
-              <div className="flex justify-between items-center pt-6 border-t-2 border-foreground mt-8">
-                <span className="font-bold text-base uppercase">Laba (Rugi) Bersih</span>
-                <span className={`font-bold text-xl tabular-nums border-b-2 border-foreground ${data.hasil.laba_bersih >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {formatIDR(data.hasil.laba_bersih)}
+            {hppKosong.jumlah_item > 0 && (
+              <div className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-900 print:border-black print:bg-white print:text-black">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Perhatian: {hppKosong.jumlah_item} item dari{" "}
+                  {hppKosong.jumlah_transaksi} transaksi memiliki HPP Rp 0.
+                  Laba dapat terlihat lebih besar dari sebenarnya.
                 </span>
               </div>
-              <p className="hidden print:block text-sm text-muted-foreground text-right mt-2">
-                Terbilang: {terbilangRupiah(data.hasil.laba_bersih)}
-              </p>
+            )}
 
-              {/* Catatan atas Laporan Keuangan (CaLK) */}
-              <div className="text-[11px] text-muted-foreground border-t border-dashed border-border pt-4 mt-8 space-y-1">
-                <p className="font-semibold uppercase tracking-wider text-[10px]">Catatan atas Laporan Keuangan</p>
-                <p>1. Disusun menggunakan basis kas (cash basis); persediaan dinilai dengan metode biaya rata-rata (AVCO).</p>
-                <p>2. Piutang dan hutang dalam keadaan normal = 0 karena seluruh transaksi diselesaikan pada saat itu.</p>
-                <p>3. Kas Bank / QRIS merupakan akumulasi penjualan non-tunai (Bank / QRIS).</p>
-              </div>
+            {/* Tabel utama: keterangan + 2 kolom angka */}
+            <table className="w-full border-collapse table-fixed text-[14px] leading-[1.15] text-foreground print:text-[11px]">
+              <colgroup>
+                <col />
+                <col className="w-[27%] sm:w-[25%]" />
+                <col className="w-[27%] sm:w-[25%]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b-2 border-foreground">
+                  <th className="py-1 pr-2 text-left font-bold uppercase text-[13px] md:text-sm">
+                    Keterangan
+                  </th>
+                  <th className="py-1 pl-2 text-right font-bold uppercase text-[13px] md:text-sm">
+                    Bulan Ini
+                  </th>
+                  <th className="py-1 pl-2 text-right font-bold uppercase text-[13px] md:text-sm">
+                    Akumulasi s/d Bulan Ini
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, idx) => {
+                  const isGroup = row.kind === "group";
+                  const isGrand = row.kind === "grand";
+                  return (
+                    <tr
+                      key={`${row.kind}-${row.keterangan}-${idx}`}
+                      className={`${rowClass(row.kind)} break-inside-avoid`}
+                    >
+                      <td
+                        className={`pr-2 align-top ${
+                          isGroup
+                            ? "py-1"
+                            : row.kind === "item"
+                              ? "py-0.5 pl-3"
+                              : row.kind === "grand"
+                                ? "py-1.5"
+                                : "py-1"
+                        }`}
+                      >
+                        {row.keterangan}
+                      </td>
+                      <td
+                        className={`pl-2 text-right align-top tabular-nums whitespace-nowrap text-[12px] sm:text-[14px] ${
+                          isGroup
+                            ? "py-1"
+                            : row.kind === "item"
+                              ? "py-0.5"
+                              : row.kind === "grand"
+                                ? "py-1.5 text-[16px] sm:text-[18px]"
+                                : "py-1"
+                        } ${isGrand && row.bulanIni < 0 ? "text-destructive" : ""}`}
+                      >
+                        {isGroup ? "" : formatIDR(row.bulanIni)}
+                      </td>
+                      <td
+                        className={`pl-2 text-right align-top tabular-nums whitespace-nowrap text-[12px] sm:text-[14px] ${
+                          isGroup
+                            ? "py-1"
+                            : row.kind === "item"
+                              ? "py-0.5"
+                              : row.kind === "grand"
+                                ? "py-1.5 text-[16px] sm:text-[18px]"
+                                : "py-1"
+                        } ${isGrand && row.akumulasi < 0 ? "text-destructive" : ""}`}
+                      >
+                        {isGroup ? "" : formatIDR(row.akumulasi)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {/* Informasi tambahan: tidak mengubah laba */}
+            <div className="mt-1.5 rounded-md bg-muted/40 px-3 py-1 text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 print:border print:border-black print:bg-white print:text-black">
+              <span>
+                Informasi Tambahan (tidak memengaruhi laba): Selisih Kas Tutup
+                Kasir
+              </span>
+              <span className="font-medium tabular-nums text-foreground print:text-black">
+                Bulan Ini: {formatIDR(data.informasi_tambahan.selisih_kas)}
+              </span>
             </div>
 
-            {/* Footer for print */}
-            <div className="hidden print:grid grid-cols-2 gap-20 p-12 text-center text-sm border-t border-border mt-16">
-              <div className="space-y-20">
+            <p className="hidden print:block text-sm text-muted-foreground text-right mt-1">
+              Terbilang: {terbilangRupiah(data.hasil.laba_bersih)}
+            </p>
+
+            {/* Catatan atas Laporan Keuangan (CaLK): dilipat di layar, lengkap saat cetak */}
+            <details className="mt-1.5 text-[12px] leading-snug text-muted-foreground border-t border-dashed border-border pt-1 print:hidden">
+              <summary className="cursor-pointer font-semibold uppercase tracking-wider text-[11px]">
+                Catatan atas Laporan Keuangan
+              </summary>
+              <div className="mt-1 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-0.5">
+                {calkNotes.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+              </div>
+            </details>
+            <div className="hidden print:block text-[11px] leading-snug text-muted-foreground border-t border-dashed border-border pt-2 mt-2 print:text-black print:border-black">
+              <p className="font-semibold uppercase tracking-wider text-[10px]">
+                Catatan atas Laporan Keuangan
+              </p>
+              {calkNotes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+            </div>
+
+            {/* Tanda tangan untuk cetak */}
+            <div className="hidden print:grid grid-cols-2 gap-20 p-8 text-center text-sm border-t border-border mt-8">
+              <div className="space-y-16">
                 <p>Disetujui oleh,</p>
                 <div className="border-t border-border mx-auto w-40"></div>
                 <p className="font-bold">( Pemilik )</p>
               </div>
-              <div className="space-y-20">
+              <div className="space-y-16">
                 <p>Dibuat oleh,</p>
                 <div className="border-t border-border mx-auto w-40"></div>
                 <p className="font-bold">( Kasir / Admin )</p>

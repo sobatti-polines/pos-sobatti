@@ -28,9 +28,11 @@ interface ArusKasReport {
   arus_operasi: {
     penerimaan_penjualan_tunai: number;
     penerimaan_retur: number;
+    penerimaan_pendapatan_lain: number;
     total_penerimaan: number;
     pembayaran_pembelian: number;
     pembayaran_pengeluaran: number;
+    pembayaran_retur_penjualan: number;
     total_pembayaran: number;
     kas_bersih_operasi: number;
   };
@@ -96,8 +98,10 @@ export default function ArusKasClient({
       ["KAS AWAL", "Saldo Awal", data.kas_awal.saldo_awal],
       ["ARUS OPERASI", "Penerimaan Penjualan Tunai", data.arus_operasi.penerimaan_penjualan_tunai],
       ["ARUS OPERASI", "Penerimaan Retur Pembelian", data.arus_operasi.penerimaan_retur],
+      ["ARUS OPERASI", "Penerimaan Pendapatan di Luar Usaha", data.arus_operasi.penerimaan_pendapatan_lain ?? 0],
       ["ARUS OPERASI", "Total Penerimaan", data.arus_operasi.total_penerimaan],
       ["ARUS OPERASI", "Pembayaran Pengeluaran Operasional (-)", data.arus_operasi.pembayaran_pengeluaran],
+      ["ARUS OPERASI", "Refund Retur Penjualan (-)", data.arus_operasi.pembayaran_retur_penjualan ?? 0],
       ["ARUS OPERASI", "Total Pembayaran (-)", data.arus_operasi.total_pembayaran],
       ["ARUS OPERASI", "Kas Bersih Operasi", data.arus_operasi.kas_bersih_operasi],
       ["ARUS INVESTASI", "Total Aktivitas Investasi", data.arus_investasi.total],
@@ -214,6 +218,10 @@ export default function ArusKasClient({
                       <span>Penerimaan Retur Pembelian</span>
                       <span className="tabular-nums">{formatIDR(data.arus_operasi.penerimaan_retur)}</span>
                     </div>
+                    <div className="flex justify-between items-center">
+                      <span>Pendapatan di Luar Usaha (Tunai)</span>
+                      <span className="tabular-nums">{formatIDR(data.arus_operasi.penerimaan_pendapatan_lain ?? 0)}</span>
+                    </div>
                     <div className="flex justify-between items-center pt-2 border-t border-border mt-2">
                       <span className="font-medium">Total Penerimaan</span>
                       <span className="font-medium tabular-nums">{formatIDR(data.arus_operasi.total_penerimaan)}</span>
@@ -225,6 +233,10 @@ export default function ArusKasClient({
                     <div className="flex justify-between items-center">
                       <span>Pengeluaran Operasional (dari Kas Admin)</span>
                       <span className="tabular-nums">({formatIDR(data.arus_operasi.pembayaran_pengeluaran)})</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Refund Retur Penjualan (Tunai, dari Kas Admin)</span>
+                      <span className="tabular-nums">({formatIDR(data.arus_operasi.pembayaran_retur_penjualan ?? 0)})</span>
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-border mt-2">
                       <span className="font-medium">Total Pembayaran</span>

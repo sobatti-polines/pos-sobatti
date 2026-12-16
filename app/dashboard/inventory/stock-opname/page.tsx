@@ -14,7 +14,7 @@ export default async function StockOpnamePage(props: {
   // produk ke-1001+ tidak ikut dihitung stok opname.
   const rawProducts = await fetchAllRows(supabase, (db, from, to) =>
     db.from("produk")
-      .select("id, nama_produk, stok, stok_gudang, barcode, sku, hitung_stok, harga_pokok_avco, lokasi_area(nama)")
+      .select("id, nama_produk, stok, stok_gudang, barcode, sku, hitung_stok, harga_pokok_avco, lokasi_area(nama), merk(nama), kategori(nama)")
       .eq("hitung_stok", true)
       .is("id_produk_master", null)
       .order("nama_produk")
@@ -27,6 +27,8 @@ export default async function StockOpnamePage(props: {
   const products = (rawProducts ?? []).map((p) => ({
     ...p,
     lokasi_area: Array.isArray(p.lokasi_area) ? (p.lokasi_area[0] ?? null) : p.lokasi_area,
+    merk: Array.isArray(p.merk) ? (p.merk[0] ?? null) : p.merk,
+    kategori: Array.isArray(p.kategori) ? (p.kategori[0] ?? null) : p.kategori,
   }));
 
   type SesiType = { id: string, no_sesi: string, tgl_sesi: string, status: string, keterangan: string | null };

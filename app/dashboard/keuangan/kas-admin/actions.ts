@@ -222,7 +222,7 @@ export type KasAdminMutasi = {
   tanggal: string;
   jenis: "MASUK" | "KELUAR";
   keterangan: string;
-  sumber: "topup" | "retur" | "pengeluaran";
+  sumber: "topup" | "retur" | "pengeluaran" | "pendapatan_lain" | "retur_penjualan";
   jumlah: number;
   oleh: string | null;
 };
@@ -266,6 +266,50 @@ export async function getKasAdminData() {
       .order("created_at", { ascending: false })
       .range(from, to)
   );
+
+  // MASUK: pendapatan di luar usaha Tunai AKTIF
+  let pendapatanLain: Array<{
+    id: string;
+    tanggal: string;
+    nama_pendapatan: string;
+    jumlah: number;
+    keterangan: string | null;
+  }> = [];
+  try {
+    pendapatanLain = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("pendapatan_lain")
+        .select("id, tanggal, nama_pendapatan, jumlah, keterangan")
+        .eq("status", "AKTIF")
+        .eq("metode_bayar", "Tunai")
+        .order("tanggal", { ascending: false })
+        .order("created_at", { ascending: false })
+        .range(from, to)
+    );
+  } catch {
+    pendapatanLain = [];
+  }
+
+  // KELUAR: refund retur penjualan Tunai AKTIF
+  let returPenjualan: Array<{
+    id: string;
+    no_retur: string;
+    tgl_retur: string;
+    total_nilai: number;
+  }> = [];
+  try {
+    returPenjualan = await fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("retur_penjualan")
+        .select("id, no_retur, tgl_retur, total_nilai")
+        .eq("status", "AKTIF")
+        .eq("metode_refund", "Tunai")
+        .order("tgl_retur", { ascending: false })
+        .range(from, to)
+    );
+  } catch {
+    returPenjualan = [];
+  }
 
   const getNama = (rel: unknown): string | null => {
     if (Array.isArray(rel)) {
@@ -314,6 +358,30 @@ export async function getKasAdminData() {
       sumber: "pengeluaran",
       jumlah: Number(p.jumlah || 0),
       oleh: getNama(p.pengguna),
+    });
+  }
+
+  for (const p of pendapatanLain) {
+    mutasi.push({
+      id: `pendapatan-lain-${p.id}`,
+      tanggal: p.tanggal,
+      jenis: "MASUK",
+      keterangan: `Pendapatan lain: ${p.nama_pendapatan}${p.keterangan ? ` (${p.keterangan})` : ""}`,
+      sumber: "pendapatan_lain",
+      jumlah: Number(p.jumlah || 0),
+      oleh: null,
+    });
+  }
+
+  for (const r of returPenjualan) {
+    mutasi.push({
+      id: `retur-penjualan-${r.id}`,
+      tanggal: r.tgl_retur,
+      jenis: "KELUAR",
+      keterangan: `Refund retur penjualan (${r.no_retur})`,
+      sumber: "retur_penjualan",
+      jumlah: Number(r.total_nilai || 0),
+      oleh: null,
     });
   }
 

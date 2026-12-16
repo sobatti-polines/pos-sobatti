@@ -214,122 +214,96 @@ export interface OpnameProduct {
   lokasi?: string | null;
 }
 
+export type OpnameGroupBy = "area" | "kategori" | "merk";
+
+const OPNAME_GROUP_LABEL: Record<OpnameGroupBy, { full: string; short: string }> = {
+  area: { full: "Area / Lokasi", short: "Area" },
+  kategori: { full: "Kategori", short: "Kategori" },
+  merk: { full: "Merk", short: "Merk" },
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PDFDoc = any;
 
 /**
- * Muat gambar dari URL → base64 data URL.
- */
-function loadImage(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext("2d");
-      if (!ctx) { reject(new Error("Canvas not supported")); return; }
-      ctx.drawImage(img, 0, 0);
-      resolve(c.toDataURL("image/png"));
-    };
-    img.onerror = () => reject(new Error("Gagal memuat logo"));
-    img.src = url;
-  });
-}
-
-/**
- * Gambar kop surat (logo besar + judul + info area) di posisi Y yang diberikan.
- * Mengembalikan Y position setelah kop selesai (untuk memulai tabel).
+ * Gambar header formulir (judul + info area) tanpa kop toko.
+ * Mengembalikan Y position setelah header selesai (untuk memulai tabel).
  */
 function drawKop(
   doc: PDFDoc,
   pw: number,
   mx: number,
   startY: number,
-  storeName: string,
   area: string | null,
   tglOpname: string,
   noSesi: string | undefined,
-  logoDataURL: string | null,
   areaIndex: number,
-  totalAreas: number
+  totalAreas: number,
+  groupBy: OpnameGroupBy
 ): number {
   const y = startY;
-
-  // Logo besar: lebar 35mm, tinggi proporsional
-  if (logoDataURL) {
-    const logoW = 35;
-    const logoH = 23;
-    doc.addImage(logoDataURL, "PNG", mx, y, logoW, logoH);
-  }
-
-  // Judul toko — di sebelah kanan logo
-  const textX = logoDataURL ? mx + 38 : mx;
-  doc.setFontSize(18);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(83, 58, 253);
-  doc.text(storeName, textX, y + 8);
-
-  // Subtitle
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(100, 100, 100);
-  doc.text("PUSAT ALAT TUKANG & BANGUNAN", textX, y + 14);
-
-  // Garis pemisah
-  const lineY = y + 27;
-  doc.setDrawColor(83, 58, 253);
-  doc.setLineWidth(0.6);
-  doc.line(mx, lineY, mx + pw - 2 * mx, lineY);
+  const contentW = pw - 2 * mx;
+  const groupLabel = OPNAME_GROUP_LABEL[groupBy];
 
   // Judul form
-  doc.setFontSize(12);
+  doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(30, 30, 30);
-  doc.text("FORMULIR STOK OPNAME", mx, lineY + 7);
+  doc.text("FORMULIR STOK OPNAME", mx, y + 5);
 
-  // Info baris
-  doc.setFontSize(9);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(60, 60, 60);
-  const infoY = lineY + 13;
-  doc.text(`Tanggal: ${tglOpname}`, mx, infoY);
-  if (noSesi) {
-    doc.text(`No Sesi: ${noSesi}`, mx + 70, infoY);
-  }
-  if (area) {
-    doc.text(`Area / Lokasi: ${area}`, mx + 130, infoY);
-  }
-
-  // Halaman info
   if (totalAreas > 1) {
     doc.setFontSize(8);
-    doc.setTextColor(130, 130, 130);
-    doc.text(`Area ${areaIndex + 1} dari ${totalAreas}`, pw - mx, infoY, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(110, 110, 120);
+    doc.text(
+      `${groupLabel.short} ${areaIndex + 1} dari ${totalAreas}`,
+      pw - mx,
+      y + 5,
+      { align: "right" }
+    );
   }
 
-  return infoY + 7;
+  // Garis pemisah
+  const lineY = y + 8;
+  doc.setDrawColor(83, 58, 253);
+  doc.setLineWidth(0.5);
+  doc.line(mx, lineY, mx + contentW, lineY);
+
+  // Info dua kolom
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(60, 60, 60);
+  const rightX = mx + 105;
+  const infoRow1 = lineY + 6;
+  const infoRow2 = lineY + 11;
+  doc.text(`Tanggal: ${tglOpname}`, mx, infoRow1);
+  if (noSesi) doc.text(`No Sesi: ${noSesi}`, mx, infoRow2);
+  if (area) {
+    const areaLines = doc.splitTextToSize(`${groupLabel.full}: ${area}`, contentW - 105) as string[];
+    doc.text(areaLines[0] ?? "", rightX, infoRow1);
+    if (areaLines[1]) doc.text(areaLines[1], rightX, infoRow2);
+  }
+
+  return infoRow2 + 6;
 }
 
 /**
- * Gambar footer (petunjuk + tanda tangan) di akhir tabel.
+ * Gambar footer (ringkasan + petunjuk + tanda tangan) di akhir tabel.
  */
 function drawFooter(
   doc: PDFDoc,
   pw: number,
   mx: number,
   tableEndY: number,
-  totalItems: number,
-  ph: number,
-  marginBottom: number
+  totalItems: number
 ) {
+  const contentW = pw - 2 * mx;
   const footerY = tableEndY + 4;
 
   // Garis ringkasan
   doc.setDrawColor(83, 58, 253);
   doc.setLineWidth(0.3);
-  doc.line(mx, footerY, mx + pw - 2 * mx, footerY);
+  doc.line(mx, footerY, mx + contentW, footerY);
 
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
@@ -337,33 +311,50 @@ function drawFooter(
   doc.text(`Total: ${totalItems} produk`, mx, footerY + 5);
   doc.text(
     `Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}`,
-    mx + 60,
-    footerY + 5
+    pw - mx,
+    footerY + 5,
+    { align: "right" }
   );
 
-  // Petunjuk
-  doc.setFontSize(8);
-  doc.setFont("helvetica", "italic");
-  doc.setTextColor(100, 100, 100);
-  doc.text(
-    'Petunjuk: Isi kolom "Stok Fisik Gdg" dan "Stok Fisik Disp". Status: "+" = lebih, "-" = kurang, "\u2713" = pas. Tulis keterangan jika ada selisih.',
-    mx,
-    footerY + 10
-  );
+  // Petunjuk pengisian rapi (poin bernomor)
+  const guideTop = footerY + 11;
+  doc.setFontSize(7.5);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(60, 60, 70);
+  doc.text("Petunjuk Pengisian:", mx, guideTop);
 
-  // Tanda tangan (2 kolom)
-  const sigY = Math.min(footerY + 18, ph - marginBottom - 10);
+  const guideLines = [
+    '1. Isi kolom "Stok Fisik Gudang" dan "Stok Fisik Display" sesuai hasil hitung.',
+    '2. Tulis "+" jika stok lebih, "-" jika kurang, dan kosongkan jika sesuai.',
+    "3. Tulis keterangan bila ada selisih.",
+  ];
+  doc.setFontSize(7.2);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(90, 90, 100);
+  let guideY = guideTop + 4;
+  for (const line of guideLines) {
+    const wrapped = doc.splitTextToSize(line, contentW) as string[];
+    doc.text(wrapped, mx, guideY);
+    guideY += wrapped.length * 3.5 + 1;
+  }
+
+  // Tanda tangan (2 kolom, lebar sama)
+  const sigW = 55;
+  const sigRightX = pw - mx - sigW;
+  const sigY = guideY + 2;
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(30, 30, 30);
   doc.text("Dihitung oleh:", mx, sigY);
-  doc.text("Diperiksa oleh:", pw / 2, sigY);
-  doc.line(mx, sigY + 16, mx + 45, sigY + 16);
-  doc.line(pw / 2, sigY + 16, pw / 2 + 45, sigY + 16);
+  doc.text("Diperiksa oleh:", sigRightX, sigY);
+  doc.setDrawColor(120, 120, 130);
+  doc.setLineWidth(0.25);
+  doc.line(mx, sigY + 15, mx + sigW, sigY + 15);
+  doc.line(sigRightX, sigY + 15, sigRightX + sigW, sigY + 15);
   doc.setFontSize(7);
   doc.setTextColor(150, 150, 150);
-  doc.text("(Nama & Tanda Tangan)", mx, sigY + 20);
-  doc.text("(Nama & Tanda Tangan)", pw / 2, sigY + 20);
+  doc.text("(Nama & Tanda Tangan)", mx, sigY + 19);
+  doc.text("(Nama & Tanda Tangan)", sigRightX, sigY + 19);
 }
 
 /**
@@ -381,29 +372,22 @@ function drawFooter(
 export async function generateOpnameTemplate(
   areaProducts: { area: string; products: OpnameProduct[] }[],
   tglOpname: string,
-  noSesi?: string
+  noSesi?: string,
+  options?: { groupBy?: OpnameGroupBy }
 ) {
   if (areaProducts.length === 0) return;
+  const groupBy = options?.groupBy ?? "area";
 
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
   ]);
 
-  // Load logo
-  let logoDataURL: string | null = null;
-  try {
-    logoDataURL = await loadImage("/logo-perusahaan.png");
-  } catch {
-    logoDataURL = null;
-  }
-
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pw = doc.internal.pageSize.getWidth();   // 210
   const ph = doc.internal.pageSize.getHeight();   // 297
   const mx = 12;   // margin kiri/kanan
   const mb = 12;   // margin bawah
-  const storeName = "PLK POS";
 
   for (let areaIdx = 0; areaIdx < areaProducts.length; areaIdx++) {
     const { area, products } = areaProducts[areaIdx];
@@ -413,11 +397,12 @@ export async function generateOpnameTemplate(
       doc.addPage();
     }
 
-    // Draw kop
+    // Header formulir (tanpa kop toko)
     const tableStartY = drawKop(
       doc, pw, mx, 12,
-      storeName, area, tglOpname, noSesi, logoDataURL,
-      areaIdx, areaProducts.length
+      area, tglOpname, noSesi,
+      areaIdx, areaProducts.length,
+      groupBy
     );
 
     // AutoTable — text wrap otomatis, row height fleksibel
@@ -430,7 +415,7 @@ export async function generateOpnameTemplate(
       "",  // Fisik Gudang — kosong
       String(p.stok ?? 0),
       "",  // Fisik Display — kosong
-      "",  // Status +/-/\u2713 — kosong
+      "",  // Status — kosong
       "",  // Keterangan — kosong
     ]);
 
@@ -441,11 +426,11 @@ export async function generateOpnameTemplate(
         "No",
         "Nama Produk",
         "Barcode",
-        "Stok\nSistem\nGdg",
-        "Stok\nFisik\nGdg",
-        "Stok\nSistem\nDisp",
-        "Stok\nFisik\nDisp",
-        "Status\n(+/-/\u2713)",
+        "Stok\nSistem\nGudang",
+        "Stok\nFisik\nGudang",
+        "Stok\nSistem\nDisplay",
+        "Stok\nFisik\nDisplay",
+        "Status\n(+ / -)",
         "Keterangan",
       ]],
       body: tableBody,
@@ -453,6 +438,7 @@ export async function generateOpnameTemplate(
       styles: {
         fontSize: 8,
         cellPadding: 2,
+        minCellHeight: 8,
         valign: "middle",
         overflow: "linebreak",
         font: "helvetica",
@@ -464,48 +450,46 @@ export async function generateOpnameTemplate(
         fillColor: [240, 240, 255],
         textColor: [40, 40, 60],
         fontStyle: "bold",
-        fontSize: 7.5,
+        fontSize: 7,
         halign: "center",
         valign: "middle",
-        cellPadding: 2.5,
+        cellPadding: 2,
+        minCellHeight: 13,
         lineColor: [83, 58, 253],
         lineWidth: 0.4,
       },
       columnStyles: {
-        0:  { halign: "center", cellWidth: 9  },     // No
-        1:  { halign: "left",   cellWidth: 52 },     // Nama Produk — LEBAR
-        2:  { halign: "left",   cellWidth: 22 },     // Barcode
-        3:  { halign: "center", cellWidth: 16 },     // Stok Sistem Gdg
-        4:  { halign: "center", cellWidth: 16 },     // Stok Fisik Gdg
-        5:  { halign: "center", cellWidth: 16 },     // Stok Sistem Disp
-        6:  { halign: "center", cellWidth: 16 },     // Stok Fisik Disp
-        7:  { halign: "center", cellWidth: 14 },     // Status
-        8:  { halign: "left",   cellWidth: 25 },     // Keterangan
+        0:  {
+          halign: "center",
+          cellWidth: 8,
+          fontSize: 6,
+          cellPadding: { top: 2, bottom: 2, left: 0.5, right: 0.5 },
+        },                                           // No
+        1:  { halign: "left",   cellWidth: 50 },     // Nama Produk
+        2:  { halign: "left",   cellWidth: 19 },     // Barcode
+        3:  { halign: "center", cellWidth: 16 },     // Stok Sistem Gudang
+        4:  { halign: "center", cellWidth: 16 },     // Stok Fisik Gudang
+        5:  { halign: "center", cellWidth: 16 },     // Stok Sistem Display
+        6:  { halign: "center", cellWidth: 16 },     // Stok Fisik Display
+        7:  { halign: "center", cellWidth: 18 },     // Status
+        8:  { halign: "left",   cellWidth: 27 },     // Keterangan
       },
       didParseCell(data) {
         // Baris ganjil warna beda
         if (data.section === "body" && data.row.index % 2 === 0) {
           data.cell.styles.fillColor = [248, 248, 255];
         }
-        // Kolom kosong (fisik, status, keterangan) — garis putus-putus
-        if (data.section === "body" && (data.column.index === 4 || data.column.index === 6 || data.column.index === 7 || data.column.index === 8)) {
-          if (!data.cell.raw || data.cell.raw === "") {
-            data.cell.styles.textColor = [180, 180, 180];
-            data.cell.text = ["________"];
-          }
-        }
-      },
-      didDrawPage(data) {
-        // autoTable handle page break — tapi kita perlu draw kop di page baru
-        if (data.pageNumber > 1) {
-          // Page break由autoTable处理，kop已在didDrawPage中画好
-        }
       },
     });
 
-    // Draw footer setelah tabel
+    // Draw footer setelah tabel; pindah halaman jika tidak cukup ruang
     const tableEndY = (doc as PDFDoc).lastAutoTable?.finalY ?? tableStartY + 50;
-    drawFooter(doc, pw, mx, tableEndY, products.length, ph, mb);
+    let footerBaseY = tableEndY;
+    if (footerBaseY + 56 > ph - mb) {
+      doc.addPage();
+      footerBaseY = 8;
+    }
+    drawFooter(doc, pw, mx, footerBaseY, products.length);
   }
 
   // Download 1 file

@@ -32,7 +32,7 @@ export default async function StockOpnameHistoryPage() {
           klasifikasi,
           harga_pokok_snap,
           keterangan,
-          produk(nama_produk, sku)
+          produk(nama_produk, sku, lokasi_area(nama), merk(nama), kategori(nama))
         )
       `)
       .order("tgl_sesi", { ascending: false })

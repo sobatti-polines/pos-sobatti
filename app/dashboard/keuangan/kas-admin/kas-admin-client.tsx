@@ -127,7 +127,15 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
       m.tanggal,
       m.jenis === "MASUK" ? "Masuk" : "Keluar",
       m.keterangan,
-      m.sumber === "topup" ? "Penambahan Saldo" : m.sumber === "retur" ? "Refund Retur" : "Pengeluaran",
+      m.sumber === "topup"
+        ? "Penambahan Saldo"
+        : m.sumber === "retur"
+          ? "Refund Retur"
+          : m.sumber === "pengeluaran"
+            ? "Pengeluaran"
+            : m.sumber === "pendapatan_lain"
+              ? "Pendapatan Lain"
+              : "Retur Penjualan",
       m.jenis === "MASUK" ? m.jumlah : -m.jumlah,
       m.oleh || "-",
     ]);
@@ -292,9 +300,21 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
                                 ? "bg-primary/10 text-primary"
                                 : m.sumber === "retur"
                                   ? "bg-sky-100 text-sky-700"
-                                  : "bg-amber-100 text-amber-700"
+                                  : m.sumber === "pengeluaran"
+                                    ? "bg-amber-100 text-amber-700"
+                                    : m.sumber === "pendapatan_lain"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : "bg-rose-100 text-rose-700"
                             }`}>
-                              {m.sumber === "topup" ? "Top-up Owner" : m.sumber === "retur" ? "Refund Retur" : "Pengeluaran"}
+                              {m.sumber === "topup"
+                                ? "Top-up Owner"
+                                : m.sumber === "retur"
+                                  ? "Refund Retur"
+                                  : m.sumber === "pengeluaran"
+                                    ? "Pengeluaran"
+                                    : m.sumber === "pendapatan_lain"
+                                      ? "Pendapatan Lain"
+                                      : "Retur Penjualan"}
                             </span>
                           </div>
                         </div>

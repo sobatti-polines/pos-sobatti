@@ -1,0 +1,5 @@
+f6abd5b2628ddb04cb55adfa7f53582156306f7cf150ffb3a0be2109afeecb67  .checkpoints/20261216-pre-laba-rugi/project.tar.gz
+60822af11db0df8b220e92bba8377c44d76f0e2c372f12f3bed2be13dd733a4c  .checkpoints/20261216-pre-laba-rugi/git-all.bundle
+ee296d115da1b1caeff61800024509db42c9507307b093f6486f00d8f00d4c2c  .checkpoints/20261216-pre-laba-rugi/local-db.dump
+423171944bd9b9cdbc1c5a0c5b84ee5331df07acfa3a12f17ac04ca91153eefa  .checkpoints/20261216-pre-laba-rugi/remote-public-schema.sql
+1bd88e1c7f4412e6f1536ec4ef479d61f2d8fc5b8784107e4ef549137dbea069  .checkpoints/20261216-pre-laba-rugi/remote-public-data.sql

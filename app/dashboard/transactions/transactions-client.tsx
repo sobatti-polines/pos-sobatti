@@ -2,16 +2,19 @@
 
 import { useState, useMemo, useDeferredValue } from "react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Search, Receipt, Trash2, AlertTriangle, Loader2, X, Eye, Printer, Pencil, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Search, Receipt, Trash2, AlertTriangle, AlertCircle, Loader2, X, Eye, Printer, Pencil, ArrowUpDown, ArrowUp, ArrowDown, Calculator } from "lucide-react";
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { parseDbTimestamp } from "@/lib/datetime";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { NavLinkPending } from "@/components/nav-link-pending";
-import { voidTransaction, getTransactionDetails, updatePaymentMethod } from "./actions";
+import { voidTransaction, getTransactionDetails, updatePaymentMethod, updateTransactionHppManual } from "./actions";
 import { exportToCSV, exportToPDF, exportToExcel } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { createClient } from "@/lib/supabase/client";
@@ -59,6 +62,10 @@ interface TransactionDetail {
   satuan_jual: string | null;
   harga_jual: number;
   jumlah: number;
+  harga_pokok_satuan: number | null;
+  total_harga_pokok: number | null;
+  sumber_hpp: string | null;
+  alasan_hpp_manual?: string | null;
   produk: {
     nama_produk: string;
     satuan?: { nama?: string } | null;
@@ -109,6 +116,89 @@ export default function TransactionsClient({
     items: [],
     loading: false
   });
+
+  const router = useRouter();
+  const [hppModal, setHppModal] = useState<{
+    open: boolean;
+    transaction: Transaction | null;
+    items: TransactionDetail[];
+    values: Record<number, string>;
+    alasan: string;
+    saving: boolean;
+    error: string;
+  }>({
+    open: false,
+    transaction: null,
+    items: [],
+    values: {},
+    alasan: "",
+    saving: false,
+    error: "",
+  });
+
+  const handleOpenHpp = (t: Transaction, items: TransactionDetail[]) => {
+    if (items.length === 0) return;
+    const values: Record<number, string> = {};
+    items.forEach((item) => {
+      values[item.id] = String(Number(item.harga_pokok_satuan ?? 0));
+    });
+    setHppModal({
+      open: true,
+      transaction: t,
+      items,
+      values,
+      alasan: "",
+      saving: false,
+      error: "",
+    });
+  };
+
+  const handleSaveHpp = async () => {
+    if (!hppModal.transaction) return;
+    if (!hppModal.alasan.trim()) {
+      setHppModal((prev) => ({ ...prev, error: "Alasan koreksi HPP wajib diisi." }));
+      return;
+    }
+    for (const item of hppModal.items) {
+      const raw = (hppModal.values[item.id] ?? "").trim();
+      const num = Number(raw);
+      if (!raw || !Number.isFinite(num) || num < 0) {
+        setHppModal((prev) => ({
+          ...prev,
+          error: `HPP untuk ${item.produk?.nama_produk || "item"} harus berupa angka 0 atau lebih.`,
+        }));
+        return;
+      }
+    }
+
+    const changed = hppModal.items
+      .map((item) => ({
+        id_detail: item.id,
+        lama: Number(item.harga_pokok_satuan ?? 0),
+        baru: Number((hppModal.values[item.id] ?? "0").trim()),
+      }))
+      .filter((x) => Number(x.baru.toFixed(2)) !== Number(x.lama.toFixed(2)))
+      .map(({ id_detail, baru }) => ({ id_detail, harga_pokok_satuan: baru }));
+
+    if (changed.length === 0) {
+      setHppModal((prev) => ({ ...prev, error: "Tidak ada HPP yang diubah." }));
+      return;
+    }
+
+    setHppModal((prev) => ({ ...prev, saving: true, error: "" }));
+    const res = await updateTransactionHppManual(
+      hppModal.transaction.id,
+      changed,
+      hppModal.alasan.trim()
+    );
+    if (res.error) {
+      setHppModal((prev) => ({ ...prev, saving: false, error: res.error || "Gagal menyimpan koreksi HPP." }));
+      return;
+    }
+    setHppModal({ open: false, transaction: null, items: [], values: {}, alasan: "", saving: false, error: "" });
+    setDetailModal({ open: false, transaction: null, items: [], loading: false });
+    router.refresh();
+  };
 
   const handleOpenDetail = async (t: Transaction) => {
     setDetailModal({ open: true, transaction: t, items: [], loading: true });
@@ -604,6 +694,18 @@ export default function TransactionsClient({
                           <div className="flex justify-between text-xs text-muted-foreground">
                             <span>{itemQtyLabel(item)} x {formatIDR(item.harga_jual ?? 0)}</span>
                           </div>
+                          {canViewOmset && (
+                            <div className="flex justify-between text-xs text-muted-foreground border-t border-dashed border-border/70 pt-1 mt-0.5">
+                              <span>HPP: {formatIDR(item.harga_pokok_satuan ?? 0)}</span>
+                              <span>
+                                {item.sumber_hpp === "manual"
+                                  ? "Manual"
+                                  : Number(item.harga_pokok_satuan ?? 0) > 0
+                                    ? "AVCO"
+                                    : "Belum diisi"}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       ))
                     )}
@@ -621,7 +723,18 @@ export default function TransactionsClient({
               </div>
             </div>
 
-            <div className="shrink-0 px-6 py-5 border-t border-border bg-muted/10 flex gap-3">
+            <div className="shrink-0 px-6 py-5 border-t border-border bg-muted/10 flex flex-col gap-2">
+              {canViewOmset && detailModal.transaction && (
+                <Button
+                  variant="outline"
+                  className="w-full rounded-full bg-background"
+                  onClick={() => handleOpenHpp(detailModal.transaction!, detailModal.items)}
+                  disabled={detailModal.items.length === 0}
+                >
+                  <Calculator className="w-4 h-4 mr-2" />
+                  Koreksi HPP
+                </Button>
+              )}
               <Button
                 asChild
                 variant="default"
@@ -684,6 +797,97 @@ export default function TransactionsClient({
               <Button className="rounded-full px-6 shadow-sm w-full sm:w-auto" onClick={handleConfirmPaymentEdit} disabled={paymentModal.loading}>
                 {paymentModal.loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 Simpan
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* HPP Manual Modal */}
+      {hppModal.open && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-overlay/40 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-background border border-border shadow-[0_8px_24px_rgba(0,55,112,0.08),0_2px_6px_rgba(0,55,112,0.04)] rounded-[12px] w-full max-w-lg flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="shrink-0 flex items-center justify-between px-6 py-5 border-b border-border">
+              <h2 className="text-[20px] font-medium tracking-tight text-foreground flex items-center gap-2">
+                <Calculator className="w-5 h-5 text-primary" />
+                Koreksi HPP Manual
+              </h2>
+              <button
+                className="text-muted-foreground hover:text-foreground transition-colors p-1"
+                onClick={() => setHppModal({ open: false, transaction: null, items: [], values: {}, alasan: "", saving: false, error: "" })}
+                disabled={hppModal.saving}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4 max-h-[70vh]">
+              <p className="text-sm text-muted-foreground">
+                Transaksi <span className="font-semibold text-foreground">#{hppModal.transaction?.no_transaksi}</span>.
+                Isi HPP per unit untuk barang yang harga pokoknya belum diketahui. Stok dan AVCO berjalan tidak diubah.
+              </p>
+
+              <div className="space-y-2">
+                {hppModal.items.map((item) => (
+                  <div key={item.id} className="flex flex-col gap-1.5 p-3 bg-muted/20 rounded-lg border border-border/50">
+                    <div className="flex justify-between text-sm font-medium gap-3">
+                      <span className="truncate">{item.produk?.nama_produk || "-"}</span>
+                      <span className="text-muted-foreground whitespace-nowrap">{itemQtyLabel(item)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-muted-foreground">HPP per unit (Rp)</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={hppModal.values[item.id] ?? ""}
+                        onChange={(e) =>
+                          setHppModal((prev) => ({
+                            ...prev,
+                            values: { ...prev.values, [item.id]: e.target.value },
+                          }))
+                        }
+                        disabled={hppModal.saving}
+                        className="h-9 w-40 text-right tabular-nums"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="alasan-hpp">Alasan Koreksi <span className="text-destructive">*</span></Label>
+                <textarea
+                  id="alasan-hpp"
+                  rows={2}
+                  placeholder="Contoh: harga beli baru diketahui dari faktur supplier"
+                  value={hppModal.alasan}
+                  onChange={(e) => setHppModal((prev) => ({ ...prev, alasan: e.target.value }))}
+                  disabled={hppModal.saving}
+                  className="flex w-full rounded-[6px] border border-input bg-background px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:pointer-events-none disabled:opacity-50"
+                />
+              </div>
+
+              {hppModal.error && (
+                <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg p-3">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  {hppModal.error}
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 px-6 py-5 border-t border-border flex flex-col-reverse sm:flex-row justify-end gap-3">
+              <Button
+                variant="outline"
+                className="rounded-full px-6 bg-background"
+                onClick={() => setHppModal({ open: false, transaction: null, items: [], values: {}, alasan: "", saving: false, error: "" })}
+                disabled={hppModal.saving}
+              >
+                Batal
+              </Button>
+              <Button className="rounded-full px-6" onClick={handleSaveHpp} disabled={hppModal.saving}>
+                {hppModal.saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Simpan Koreksi
               </Button>
             </div>
           </div>
