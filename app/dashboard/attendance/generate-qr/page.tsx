@@ -71,7 +71,7 @@ export default function GenerateQRPage() {
   const hasQR = qrDataUrl && !isExpired;
 
   return (
-    <div className="flex-1 p-4 md:p-8 lg:p-12 w-full max-w-4xl mx-auto flex flex-col gap-8">
+    <div className="flex-1 p-4 md:p-8 lg:p-12 w-full flex flex-col gap-8">
       <header>
         <h1 className="text-4xl font-light tracking-tight text-foreground">
           Generate QR Attendance

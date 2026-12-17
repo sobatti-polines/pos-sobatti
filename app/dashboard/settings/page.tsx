@@ -34,7 +34,7 @@ export default async function SettingsPage() {
         </p>
       </header>
 
-      <div className="w-full max-w-5xl mx-auto">
+      <div className="w-full">
         <div className="flex flex-col">
         {/* Account Section */}
         <section className="flex flex-col lg:flex-row gap-8 lg:gap-16">

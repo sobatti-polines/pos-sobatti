@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
@@ -470,13 +471,11 @@ export default function PendapatanLainClient({
               <Label htmlFor="pendapatan-jumlah">
                 Jumlah (Rp) <span className="text-destructive">*</span>
               </Label>
-              <Input
+              <RupiahInput
                 id="pendapatan-jumlah"
-                type="number"
-                min="0"
                 placeholder="0"
                 value={form.jumlah}
-                onChange={(e) => setForm((f) => ({ ...f, jumlah: e.target.value }))}
+                onValueChange={(raw) => setForm((f) => ({ ...f, jumlah: raw }))}
                 disabled={isPending}
               />
             </div>

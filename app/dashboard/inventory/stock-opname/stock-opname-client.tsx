@@ -331,7 +331,7 @@ function Step1({ onStart, loading }: { onStart: (v: StartFormValues) => void; lo
               htmlFor="tgl_sesi"
               className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
             >
-              Tanggal Opname
+              Tanggal Opname <span className="text-destructive">*</span>
             </label>
             <input
               id="tgl_sesi"
@@ -435,6 +435,46 @@ function Step2({
   const [filterArea, setFilterArea] = useState("all");
   const [filterKategori, setFilterKategori] = useState("all");
   const [groupBy, setGroupBy] = useState<OpnameGroupBy>("area");
+  // Filter tampilan tabel saja (tidak dipakai untuk cetak template).
+  const [filterAbjad, setFilterAbjad] = useState("all");
+  const [filterMerkTabel, setFilterMerkTabel] = useState("all");
+  const [filterAreaTabel, setFilterAreaTabel] = useState("all");
+  const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
+
+  const productById = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
+
+  const cocokFilterTampilan = useCallback(
+    (item: Step2Item) => {
+      if (item.id_produk <= 0) return true;
+      const p = productById.get(item.id_produk);
+      if (!p) return true;
+      const huruf = p.nama_produk.trim().charAt(0).toUpperCase();
+      const merk = p.merk?.nama || "Tanpa Merk";
+      const area = p.lokasi_area?.nama || "Tanpa Lokasi";
+      const kategori = p.kategori?.nama || "Tanpa Kategori";
+      const cocokAbjad =
+        filterAbjad === "all" ||
+        (filterAbjad === "#" ? !/[A-Z]/.test(huruf) : huruf === filterAbjad);
+      return (
+        cocokAbjad &&
+        (filterMerkTabel === "all" || merk === filterMerkTabel) &&
+        (filterAreaTabel === "all" || area === filterAreaTabel) &&
+        (filterKategoriTabel === "all" || kategori === filterKategoriTabel)
+      );
+    },
+    [productById, filterAbjad, filterMerkTabel, filterAreaTabel, filterKategoriTabel]
+  );
+
+  const visibleItems = useMemo(
+    () =>
+      items
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => cocokFilterTampilan(item)),
+    [items, cocokFilterTampilan]
+  );
 
   const merkOptions = useMemo(
     () =>
@@ -1046,6 +1086,61 @@ function Step2({
         </span>
       </div>
 
+      {/* Filter tampilan tabel */}
+      <div className="shrink-0 flex flex-wrap items-center gap-2 md:gap-3 px-6 py-2.5 border-b border-border bg-background">
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+          Filter Tampilan
+        </span>
+        <select
+          aria-label="Filter abjad"
+          value={filterAbjad}
+          onChange={(e) => setFilterAbjad(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Abjad</option>
+          {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((h) => (
+            <option key={h} value={h}>{h}</option>
+          ))}
+          <option value="#">#</option>
+        </select>
+        <select
+          aria-label="Filter merk tabel"
+          value={filterMerkTabel}
+          onChange={(e) => setFilterMerkTabel(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Merk</option>
+          {merkOptions.map((m) => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter kategori tabel"
+          value={filterKategoriTabel}
+          onChange={(e) => setFilterKategoriTabel(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Kategori</option>
+          {kategoriOptions.map((k) => (
+            <option key={k} value={k}>{k}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter area tabel"
+          value={filterAreaTabel}
+          onChange={(e) => setFilterAreaTabel(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Area</option>
+          {areaOptions.map((a) => (
+            <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+        <span className="text-xs text-muted-foreground ml-1">
+          {visibleItems.length} dari {items.length} baris ditampilkan
+        </span>
+      </div>
+
       {/* Table */}
       <div className="flex-1 overflow-auto min-h-0">
         <table className="w-full min-w-[1050px] table-fixed">
@@ -1074,16 +1169,16 @@ function Step2({
             </tr>
           </thead>
           <tbody>
-            {items.map((item, idx) => {
+            {visibleItems.map(({ item, idx }, displayIdx) => {
               const selisih = (item.stok_fisik || 0) - (item.stok_sistem || 0);
               const selisihGudang = (item.stok_fisik_gudang || 0) - (item.stok_sistem_gudang || 0);
               return (
                 <tr
-                  key={idx}
+                  key={item.id ?? idx}
                   className="border-b border-border/40 hover:bg-muted/20 transition-colors"
                 >
                   <td className="text-center text-sm text-muted-foreground tabular-nums px-2 py-2 align-top pt-4">
-                    {idx + 1}
+                    {displayIdx + 1}
                   </td>
                   <td className="px-2 py-2">
                     <ProductCombo
@@ -1200,6 +1295,11 @@ function Step2({
             <PackagePlus className="w-12 h-12 mb-4 opacity-20" />
             <p className="text-base font-medium text-foreground">Belum ada item</p>
             <p className="text-sm mt-1">Tambah item untuk mencatat stok opname</p>
+          </div>
+        )}
+        {items.length > 0 && visibleItems.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <p className="text-sm">Tidak ada item yang cocok dengan filter tampilan</p>
           </div>
         )}
       </div>

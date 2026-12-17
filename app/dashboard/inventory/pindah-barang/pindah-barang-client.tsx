@@ -452,7 +452,7 @@ export default function PindahBarangClient({
 
       {tab === "catat" ? (
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="max-w-3xl flex flex-col gap-5">
+          <div className="flex flex-col gap-5">
             {sukses && (
               <div className="flex items-start gap-2 rounded-lg border border-success/20 bg-success/10 p-4 text-sm text-success">
                 <Check className="mt-0.5 h-4 w-4 shrink-0" />
@@ -468,7 +468,7 @@ export default function PindahBarangClient({
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="tgl">Tanggal di Surat</Label>
+                <Label htmlFor="tgl">Tanggal di Surat <span className="text-destructive">*</span></Label>
                 <Input
                   id="tgl"
                   type="date"
@@ -478,7 +478,7 @@ export default function PindahBarangClient({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pegawai">Pegawai yang Membawa</Label>
+                <Label htmlFor="pegawai">Pegawai yang Membawa <span className="text-destructive">*</span></Label>
                 <select
                   id="pegawai"
                   value={idPelaksana}
@@ -566,7 +566,7 @@ export default function PindahBarangClient({
 
             {items.length > 0 && (
               <div className="flex flex-col gap-3">
-                <Label>Barang yang Dipindah</Label>
+                <Label>Barang yang Dipindah <span className="text-destructive">*</span></Label>
                 {items.map((it) => {
                   const tersedia = stokTersedia(it);
                   const qtyBase = (Number(it.qty) || 0) * it.ratio;

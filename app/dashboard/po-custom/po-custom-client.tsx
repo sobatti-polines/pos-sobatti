@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Select } from "@/components/ui/select";
 import { Highlight } from "@/components/highlight";
 import { useTable } from "@/hooks/use-table";
@@ -880,7 +881,7 @@ export default function PoCustomClient({
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-1.5">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Pelanggan
+                  Pelanggan <span className="text-destructive">*</span>
                 </span>
                 <SearchableCombobox
                   options={customerOptions}
@@ -920,7 +921,7 @@ export default function PoCustomClient({
             <div className="grid gap-4 md:grid-cols-[1fr_150px_180px]">
               <label className="grid gap-1.5">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Nama Pesanan
+                  Nama Pesanan <span className="text-destructive">*</span>
                 </span>
                 <Input
                   value={form.nama_pesanan}
@@ -933,7 +934,7 @@ export default function PoCustomClient({
 
               <label className="grid gap-1.5">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Qty
+                  Qty <span className="text-destructive">*</span>
                 </span>
                 <Input
                   type="number"
@@ -963,14 +964,12 @@ export default function PoCustomClient({
             <div className="grid gap-4 md:grid-cols-3">
               <label className="grid gap-1.5">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Harga Total
+                  Harga Total <span className="text-destructive">*</span>
                 </span>
-                <Input
-                  type="number"
-                  min="0"
+                <RupiahInput
                   value={form.harga_total}
-                  onChange={(event) =>
-                    setForm((prev) => ({ ...prev, harga_total: event.target.value }))
+                  onValueChange={(raw) =>
+                    setForm((prev) => ({ ...prev, harga_total: raw }))
                   }
                   placeholder="0"
                 />
@@ -1350,18 +1349,16 @@ export default function PoCustomClient({
                       }))
                     }
                   />
-                  <Input
-                    type="number"
-                    min="0"
+                  <RupiahInput
                     value={paymentForm.jumlah_bayar}
                     disabled={Boolean(viewingRecord.id_transaksi_keluar)}
-                    onChange={(event) =>
+                    onValueChange={(raw) =>
                       setPaymentForm((prev) => ({
                         ...prev,
-                        jumlah_bayar: event.target.value,
+                        jumlah_bayar: raw,
                       }))
                     }
-                    placeholder="Jumlah bayar"
+                    placeholder="Jumlah bayar *"
                   />
                   <Select
                     value={paymentForm.id_metode_bayar}
@@ -1373,7 +1370,7 @@ export default function PoCustomClient({
                       }))
                     }
                   >
-                    <option value="">Metode bayar</option>
+                    <option value="">Metode bayar *</option>
                     {paymentMethods.map((method) => (
                       <option key={method.id} value={method.id}>
                         {method.nama}

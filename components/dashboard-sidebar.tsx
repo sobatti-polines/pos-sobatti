@@ -317,7 +317,7 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                 {isOwner && (
                   <Link href="/dashboard/laporan/stok-opname" className={subLinkClass("/dashboard/laporan/stok-opname")}>
                     <ClipboardList className="w-4 h-4" />
-                    <span>Stok Opname</span>
+                    <span>Laporan Stok Opname</span>
                     <NavLinkPending />
                   </Link>
                 )}
@@ -338,16 +338,16 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
               </div>
               <div className="flex flex-col gap-1">
                 {isFinancial && (
-                  <Link href="/dashboard/keuangan/kas-admin" className={linkClass("/dashboard/keuangan/kas-admin")}>
-                    <Coins className="w-5 h-5" />
-                    <span className="text-sm">Kas Admin</span>
+                  <Link href="/dashboard/laporan-kasir" className={linkClass("/dashboard/laporan-kasir")}>
+                    <FileText className="w-5 h-5" />
+                    <span className="text-sm">Laporan Kas Harian</span>
                     <NavLinkPending />
                   </Link>
                 )}
                 {isFinancial && (
-                  <Link href="/dashboard/laporan-kasir" className={linkClass("/dashboard/laporan-kasir")}>
-                    <FileText className="w-5 h-5" />
-                    <span className="text-sm">Riwayat Kas Harian</span>
+                  <Link href="/dashboard/keuangan/kas-admin" className={linkClass("/dashboard/keuangan/kas-admin")}>
+                    <Coins className="w-5 h-5" />
+                    <span className="text-sm">Pemasukan</span>
                     <NavLinkPending />
                   </Link>
                 )}

@@ -8,6 +8,7 @@ import DataTable, { type Column, type FilterDef, type DeleteModalConfig } from "
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Info } from "lucide-react";
@@ -1292,7 +1293,7 @@ export default function InventoryClient({
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Merk</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Merk <span className="text-destructive">*</span></label>
                 <select
                   value={bulkPriceForm.id_merk || ""}
                   onChange={(e) => {
@@ -1354,15 +1355,12 @@ export default function InventoryClient({
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pembulatan ke atas</label>
-                <Input
-                  type="number"
-                  min="1"
-                  step="1"
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pembulatan ke atas <span className="text-destructive">*</span></label>
+                <RupiahInput
                   value={bulkPriceForm.rounding}
-                  onChange={(e) => {
+                  onValueChange={(raw) => {
                     setBulkPricePreview(null);
-                    setBulkPriceForm((prev) => ({ ...prev, rounding: Number(e.target.value || 0) }));
+                    setBulkPriceForm((prev) => ({ ...prev, rounding: Number(raw || 0) }));
                   }}
                 />
               </div>
@@ -1951,11 +1949,9 @@ export default function InventoryClient({
                             Harga {editForm.jual_satuan} (Retail)
                           </label>
                           {editForm.harga_jual_besar_manual ? (
-                            <Input
-                              type="number"
-                              min={1}
+                            <RupiahInput
                               value={editForm.harga_jual_besar_satuan ?? ""}
-                              onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_besar_satuan: e.target.value === "" ? null : Number(e.target.value) }))}
+                              onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_besar_satuan: raw === "" ? null : Number(raw) }))}
                               className="h-11 tabular-nums"
                             />
                           ) : (
@@ -1972,11 +1968,9 @@ export default function InventoryClient({
                             Harga {editForm.jual_satuan} (Grosir)
                           </label>
                           {editForm.harga_jual_besar_manual ? (
-                            <Input
-                              type="number"
-                              min={1}
+                            <RupiahInput
                               value={editForm.harga_jual_besar_grosir ?? ""}
-                              onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_besar_grosir: e.target.value === "" ? null : Number(e.target.value) }))}
+                              onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_besar_grosir: raw === "" ? null : Number(raw) }))}
                               className="h-11 tabular-nums"
                             />
                           ) : (
@@ -1993,11 +1987,9 @@ export default function InventoryClient({
                             Harga {editForm.jual_satuan} (Promo)
                           </label>
                           {editForm.harga_jual_besar_manual ? (
-                            <Input
-                              type="number"
-                              min={1}
+                            <RupiahInput
                               value={editForm.harga_jual_besar_promo ?? ""}
-                              onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_besar_promo: e.target.value === "" ? null : Number(e.target.value) }))}
+                              onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_besar_promo: raw === "" ? null : Number(raw) }))}
                               disabled={editForm.harga_jual_promo == null}
                               placeholder={editForm.harga_jual_promo == null ? "Isi Harga Promo dahulu" : undefined}
                               className="h-11 tabular-nums"
@@ -2128,11 +2120,10 @@ export default function InventoryClient({
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 lg:gap-6">
                   <div className="flex flex-col gap-2 bg-muted/15 p-4 rounded-xl border border-border/60">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Harga Modal</label>
-                    <Input
-                      type="number"
+                    <RupiahInput
                       placeholder="0"
                       value={editForm.harga_modal || ""}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, harga_modal: Number(e.target.value) }))}
+                      onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_modal: Number(raw) }))}
                       className="h-11 tabular-nums font-mono text-sm bg-background"
                     />
                     <p className="text-[10px] leading-snug text-muted-foreground/80">Harga beli/pokok — fallback HPP jika AVCO kosong</p>
@@ -2140,11 +2131,10 @@ export default function InventoryClient({
 
                   <div className="flex flex-col gap-2 bg-muted/15 p-4 rounded-xl border border-border/60">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Harga Retail (Jual)</label>
-                    <Input
-                      type="number"
+                    <RupiahInput
                       placeholder="0"
                       value={editForm.harga_jual_satuan || ""}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_satuan: Number(e.target.value) }))}
+                      onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_satuan: Number(raw) }))}
                       className="h-11 tabular-nums font-mono text-sm font-semibold text-foreground bg-background"
                     />
                     <p className="text-[10px] leading-snug text-muted-foreground/80">Harga normal — tier default di POS</p>
@@ -2152,11 +2142,10 @@ export default function InventoryClient({
 
                   <div className="flex flex-col gap-2 bg-muted/15 p-4 rounded-xl border border-border/60">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Harga Grosir</label>
-                    <Input
-                      type="number"
+                    <RupiahInput
                       placeholder="0"
                       value={editForm.harga_jual_grosir || ""}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_grosir: Number(e.target.value) }))}
+                      onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_grosir: Number(raw) }))}
                       className="h-11 tabular-nums font-mono text-sm bg-background"
                     />
                     <p className="text-[10px] leading-snug text-muted-foreground/80">Harga untuk pembelian jumlah besar</p>
@@ -2164,11 +2153,10 @@ export default function InventoryClient({
 
                   <div className="flex flex-col gap-2 bg-muted/15 p-4 rounded-xl border border-border/60">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Harga Promo</label>
-                    <Input
-                      type="number"
+                    <RupiahInput
                       placeholder="0"
                       value={editForm.harga_jual_promo || ""}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, harga_jual_promo: Number(e.target.value) }))}
+                      onValueChange={(raw) => setEditForm((prev) => ({ ...prev, harga_jual_promo: Number(raw) }))}
                       className="h-11 tabular-nums font-mono text-sm bg-background"
                     />
                     <p className="text-[10px] leading-snug text-muted-foreground/80">Tier harga promo — dipilih kasir di POS. Kosongkan jika tidak ada</p>
@@ -2176,11 +2164,10 @@ export default function InventoryClient({
 
                   <div className="flex flex-col gap-2 bg-primary/5 p-4 rounded-xl border border-primary/25">
                     <label className="text-xs font-semibold text-primary uppercase tracking-wider">Diskon Item</label>
-                    <Input
-                      type="number"
+                    <RupiahInput
                       placeholder="0"
                       value={editForm.diskon || 0}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, diskon: Number(e.target.value) }))}
+                      onValueChange={(raw) => setEditForm((prev) => ({ ...prev, diskon: Number(raw) }))}
                       className="h-11 tabular-nums font-mono text-sm font-semibold border-primary/30 bg-background text-primary"
                     />
                     <p className="text-[10px] leading-snug text-muted-foreground/80">Potongan Rp tetap per satuan — otomatis dikurangi dari semua tier</p>
@@ -2247,14 +2234,14 @@ export default function InventoryClient({
                   <p className="text-2xl font-semibold tabular-nums">{fillPaketModal.product.stok_gudang ?? 0}</p>
                 </div>
               </div>
-              <label className="text-sm font-medium text-foreground mb-2 block">Jumlah paket diisi</label>
+              <label className="text-sm font-medium text-foreground mb-2 block">Jumlah paket diisi <span className="text-destructive">*</span></label>
               <Input type="number" min={1} value={fillPaketModal.qty}
                 onChange={(e) => setFillPaketModal(prev => ({ ...prev, qty: e.target.value, error: "" }))}
                 className="h-12 text-lg text-center tabular-nums" autoFocus />
               {fillPaketModal.product.jenis_isi_paket === 'ACTUAL_WEIGHT' && (
                 <>
                   <label className="text-sm font-medium text-foreground mt-4 mb-2 block">
-                    Total Berat (satuan master)
+                    Total Berat (satuan master) <span className="text-destructive">*</span>
                   </label>
                   <Input type="number" min={0.01} step="any" value={fillPaketModal.totalBerat}
                     onChange={(e) => setFillPaketModal(prev => ({ ...prev, totalBerat: e.target.value, error: "" }))}

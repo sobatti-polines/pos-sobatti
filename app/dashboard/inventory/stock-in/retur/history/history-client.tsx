@@ -130,8 +130,8 @@ export default function ReturHistoryClient({
 
   const handleExportCSV = async () => {
     const headers = canViewNilai
-      ? ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "No. Faktur", "Jumlah Item", "Total Nilai", "Operator", "Keterangan"]
-      : ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "No. Faktur", "Jumlah Item", "Operator", "Keterangan"];
+      ? ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "Nota Supplier", "Jumlah Item", "Total Nilai", "Operator", "Keterangan"]
+      : ["No. Retur", "Tanggal", "Supplier", "Barang Masuk", "Nota Supplier", "Jumlah Item", "Operator", "Keterangan"];
     const rows = filteredData.map((h) => {
       const base = [
         h.no_retur,

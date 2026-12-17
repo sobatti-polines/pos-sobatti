@@ -234,7 +234,7 @@ export default function LabaRugiClient({
         )}
 
         {data && !loading && (
-          <div className="w-full max-w-6xl mx-auto p-2.5 md:p-3">
+          <div className="w-full p-2.5 md:p-3">
             {/* Header laporan */}
             <div className="pb-1.5 mb-1.5 border-b-2 border-foreground">
               <h2 className="text-base md:text-lg font-bold uppercase tracking-wide">

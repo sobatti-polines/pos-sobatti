@@ -268,7 +268,7 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
         return (
           <>
             <TableCell className="pl-6 align-middle py-4 relative">
-              <Input autoFocus aria-label="Nama" placeholder="Nama..."
+              <Input autoFocus aria-label="Nama" placeholder="Nama... *"
                 value={editForm.nama || ""}
                 onChange={(e) => setEditForm(prev => ({ ...prev, nama: e.target.value }))}
                 className="h-8 min-w-[120px]"
@@ -276,7 +276,7 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
               {errorMsg && <p className="text-[11px] text-destructive mt-1">{errorMsg}</p>}
             </TableCell>
             <TableCell className="align-middle py-4">
-              <Input aria-label="Username" placeholder="Username"
+              <Input aria-label="Username" placeholder="Username *"
                 value={editForm.username || ""}
                 onChange={(e) => setEditForm(prev => ({ ...prev, username: e.target.value }))}
                 className="h-8 min-w-[120px]"

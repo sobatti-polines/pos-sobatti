@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { logActivity, buildDeskripsi } from "@/lib/activity-log";
+import { getTodayWIB } from "@/lib/utils";
+import { resolveNomorPembelian } from "@/lib/nomor-pembelian";
 import { canViewFinancials, isAdminOrOwnerLike, isOwnerLike } from "@/lib/roles";
 
 async function getAuthUser() {
@@ -146,6 +148,15 @@ export async function addStockIn(
     }
   }
 
+  // Nomor Pembelian (no_nota) auto-generate: final diputuskan di server
+  // (format PLKMNRHddmmyy-urutan, belum dipakai) — abaikan nomor dari client
+  // bila format/tanggalnya tidak sesuai atau sudah terpakai.
+  const nomorPembelian = await resolveNomorPembelian(
+    supabase,
+    rows[0]?.no_nota ?? "",
+    getTodayWIB(),
+  );
+
   // Call the atomic RPC — all inserts, AVCO calculation, UoM conversion,
   // and stock update happen in a single advisory-locked transaction
   const { data, error: rpcError } = await supabase.rpc(
@@ -160,7 +171,7 @@ export async function addStockIn(
         id_supplier: r.id_supplier,
         keterangan: r.keterangan || null,
         no_surat: r.no_surat?.trim() || null,
-        no_nota: r.no_nota?.trim() || null,
+        no_nota: nomorPembelian,
         tgl_nota: r.tgl_nota?.trim() || null,
         tgl_jatuh_tempo: r.tgl_jatuh_tempo?.trim() || null,
       })),
@@ -201,7 +212,7 @@ export async function addStockIn(
     ? (data as { inserted: { id: number }[] }).inserted.map((r) => r.id)
     : [];
 
-  return { success: true, inserted };
+  return { success: true, inserted, no_nota: nomorPembelian };
 }
 
 export async function voidBarangMasuk(id: number, alasan: string) {

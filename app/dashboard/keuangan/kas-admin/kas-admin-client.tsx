@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import { exportToCSV, yieldToPaint } from "@/lib/export-utils";
 import { ExportDropdown } from "@/components/export-dropdown";
@@ -192,21 +193,19 @@ export default function KasAdminClient({ initialData }: { initialData: KasAdminD
           <div className="p-5 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ka-tanggal" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Tanggal
+                Tanggal <span className="text-destructive">*</span>
               </Label>
               <Input id="ka-tanggal" type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="h-11" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ka-jumlah" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Jumlah (Rp)
+                Jumlah (Rp) <span className="text-destructive">*</span>
               </Label>
-              <Input
+              <RupiahInput
                 id="ka-jumlah"
-                type="number"
-                min={0}
-                placeholder="Contoh: 500000"
+                placeholder="Contoh: 500.000"
                 value={jumlah}
-                onChange={(e) => setJumlah(e.target.value)}
+                onValueChange={setJumlah}
                 className="h-11 tabular-nums"
               />
             </div>

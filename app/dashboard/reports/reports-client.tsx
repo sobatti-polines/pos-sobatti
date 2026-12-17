@@ -228,7 +228,7 @@ export default function ReportsClient({ transactions, details, products, isOwner
       </div>
 
       <div className="flex-1 overflow-y-auto min-h-0 relative p-4 lg:p-6 bg-muted/5">
-        <div className="flex flex-col gap-8 pb-12 max-w-7xl mx-auto w-full">
+        <div className="flex flex-col gap-8 pb-12 w-full">
 
       {/* Overview Stats */}
       <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-${isOwner ? '4' : '2'} gap-6`}>

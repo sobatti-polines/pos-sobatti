@@ -229,23 +229,23 @@ export default async function StockInPrintPage({
           </div>
           <div className="mt-6 md:mt-0 text-left md:text-right">
             <p className="text-[15px] font-light text-[#0d253d]">
-              No. Faktur:{" "}
+              Nota Supplier:{" "}
               <span className="tabular-nums tracking-[-0.42px] font-light">
                 {primary.no_surat || "-"}
               </span>
             </p>
             <p className="text-[15px] font-light text-[#0d253d] mt-1">
-              No. Nota:{" "}
+              Nomor Pembelian:{" "}
               <span className="tabular-nums tracking-[-0.42px] font-light">
                 {primary.no_nota || "-"}
               </span>
             </p>
             <p className="text-[14px] text-[#64748d] tabular-nums tracking-[-0.42px] font-light mt-1">
-              Tanggal Sampai: {formatDate(primary.tgl_masuk)}
+              Tanggal Supplier: {formatDate(primary.tgl_masuk)}
             </p>
             {primary.tgl_nota && (
               <p className="text-[14px] text-[#64748d] tabular-nums tracking-[-0.42px] font-light mt-1">
-                Tanggal Nota: {formatDate(primary.tgl_nota)}
+                Tanggal Beli: {formatDate(primary.tgl_nota)}
               </p>
             )}
           </div>

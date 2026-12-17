@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Save, Check, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import { saveFinanceSettings } from "./actions";
 
@@ -45,23 +46,18 @@ export default function FinanceSettingsForm({ initialData }: { initialData: any 
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="modal_awal">Modal Awal (Saldo Awal Kas)</Label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium">Rp</span>
-            <Input 
-              id="modal_awal" 
-              type="number" 
-              value={modalAwal} 
-              onChange={(e) => setModalAwal(Number(e.target.value))} 
-              className="pl-10"
-              required
-            />
-          </div>
+          <Label htmlFor="modal_awal">Modal Awal (Saldo Awal Kas) <span className="text-destructive">*</span></Label>
+          <RupiahInput
+            id="modal_awal"
+            value={modalAwal}
+            onValueChange={(raw) => setModalAwal(Number(raw))}
+            required
+          />
           <p className="text-[10px] text-muted-foreground italic">Saldo kas saat pertama kali menggunakan sistem ini.</p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="tanggal_mulai">Tanggal Mulai Usaha / Sistem</Label>
+          <Label htmlFor="tanggal_mulai">Tanggal Mulai Usaha / Sistem <span className="text-destructive">*</span></Label>
           <Input 
             id="tanggal_mulai" 
             type="date" 

@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { getTodayWIB } from "@/lib/utils";
+import { generateNomorPembelian } from "@/lib/nomor-pembelian";
 import StockInClient, { type ReorderPrefill, type StockInStats } from "./stock-in-client";
 import { canViewFinancials } from "@/lib/roles";
 
@@ -64,6 +66,10 @@ export default async function StockInPage({
 
   const stockInStats = await buildStockInStats(supabase);
 
+  // Nomor Pembelian (no_nota) auto-generate per hari — preview untuk form,
+  // nomor final diputuskan lagi di server action saat simpan.
+  const nextNoNota = await generateNomorPembelian(supabase, getTodayWIB());
+
   let initialReorder: ReorderPrefill | null = null;
   const reorderId = params.reorder ? Number(params.reorder) : null;
   if (reorderId && Number.isInteger(reorderId) && reorderId > 0) {
@@ -83,6 +89,7 @@ export default async function StockInPage({
       initialReorder={initialReorder}
       stockInStats={stockInStats}
       isOwner={isOwner}
+      nextNoNota={nextNoNota}
     />
   );
 }

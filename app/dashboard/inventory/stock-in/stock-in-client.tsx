@@ -1,12 +1,14 @@
 "use client";
 
 import { getTodayWIB } from "@/lib/utils";
+import { formatNomorPembelian, nomorPembelianBerikutnya } from "@/lib/nomor-pembelian";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   useForm,
   useFieldArray,
   useFormContext,
   FormProvider,
+  Controller,
 } from "react-hook-form";
 import {
   Plus,
@@ -16,13 +18,13 @@ import {
   PackagePlus,
   Loader2,
   Info,
-  ScanBarcode,
   X,
   Printer,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { addStockIn } from "./actions";
 import { z } from "zod";
 
@@ -281,7 +283,7 @@ function ProductCombo({
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder="Cari produk..."
-          className={inputBase + " tabular-nums"}
+          className={inputBase + " tabular-nums" + (selectedProduct ? " pr-14" : "")}
           autoComplete="off"
         />
         {selectedProduct && (
@@ -352,169 +354,6 @@ function ProductCombo({
 }
 
 /* ------------------------------------------------------------------ */
-/*  BarcodeScanBar — focus-scan mode (keyboard/USB + phone via SSE)    */
-/* ------------------------------------------------------------------ */
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function BarcodeScanBar({ products, append }: { products: Product[]; append: any }) {
-  const { setValue, getValues } = useFormContext<StockInFormValues>();
-
-  const [barcodeInput, setBarcodeInput] = useState("");
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const showFeedback = useCallback((ok: boolean, text: string) => {
-    setFeedback({ ok, text });
-    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
-    feedbackTimer.current = setTimeout(() => setFeedback(null), 4000);
-  }, []);
-
-  const focusQty = useCallback((index: number) => {
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLInputElement>(`[data-qty-index="${index}"]`)
-        ?.focus();
-    });
-  }, []);
-
-  const resolveProduct = useCallback(
-    (code: string): Product | null => {
-      const q = code.trim();
-      if (!q) return null;
-      return (
-        products.find((p) => p.barcode === q) ??
-        products.find((p) => String(p.id) === q) ??
-        products.find((p) => p.nama_produk.toLowerCase().includes(q.toLowerCase())) ??
-        null
-      );
-    },
-    [products]
-  );
-
-  const handleBarcode = useCallback(
-    (raw: string) => {
-      const code = raw.trim();
-      if (!code) return;
-
-      const product = resolveProduct(code);
-      if (!product) {
-        setBarcodeInput("");
-        showFeedback(false, `Produk "${code}" tidak ditemukan`);
-        inputRef.current?.focus();
-        return;
-      }
-
-      const autoUnit =
-        product.default_purchase_unit || product.inventory_unit || "";
-      const currentItems = getValues("items") ?? [];
-
-      const existingIdx = currentItems.findIndex((it) => it?.id_produk === product.id);
-
-      if (existingIdx >= 0) {
-        const currentQty = currentItems[existingIdx].supplied_qty || 0;
-        setValue(`items.${existingIdx}.supplied_qty`, currentQty + 1, {
-          shouldValidate: true,
-        });
-        setBarcodeInput("");
-        showFeedback(
-          true,
-          `${product.nama_produk} ditambahkan (+1 Qty di baris ${existingIdx + 1})`
-        );
-        focusQty(existingIdx);
-        return;
-      }
-
-      const emptyIdx = currentItems.findIndex((it) => !it?.id_produk);
-
-      if (emptyIdx >= 0) {
-        setValue(`items.${emptyIdx}.id_produk`, product.id, {
-          shouldValidate: false,
-        });
-        setValue(`items.${emptyIdx}.supplied_unit`, autoUnit, {
-          shouldValidate: false,
-        });
-        setBarcodeInput("");
-        showFeedback(
-          true,
-          `${product.nama_produk} ditambahkan (baris ${emptyIdx + 1})`
-        );
-        focusQty(emptyIdx);
-      } else {
-        append({
-          id_produk: product.id,
-          supplied_qty: 1,
-          supplied_unit: autoUnit,
-          total_cost: 0,
-          keterangan: "",
-        });
-        const nextIndex = (getValues("items") ?? []).length;
-        setBarcodeInput("");
-        showFeedback(
-          true,
-          `${product.nama_produk} ditambahkan (baris ${nextIndex + 1})`
-        );
-        focusQty(nextIndex);
-      }
-    },
-    [resolveProduct, getValues, setValue, append, showFeedback, focusQty]
-  );
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      handleBarcode(e.currentTarget.value);
-    }
-  };
-
-  return (
-    <div className="shrink-0 px-6 py-3 border-b border-border bg-muted/30">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 shrink-0">
-          <ScanBarcode className="w-4 h-4 text-primary" />
-          <label
-            htmlFor="barcode-scan-input"
-            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
-          >
-            Scan Barcode
-          </label>
-        </div>
-        <div className="relative flex-1 sm:max-w-md">
-          <input
-            id="barcode-scan-input"
-            ref={inputRef}
-            autoFocus
-            value={barcodeInput}
-            onChange={(e) => {
-              setBarcodeInput(e.target.value);
-              if (feedback) setFeedback(null);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Scan atau ketik barcode produk lalu Enter"
-            className={inputBase + " tabular-nums"}
-            autoComplete="off"
-          />
-        </div>
-      </div>
-      {feedback && (
-        <p
-          className={`mt-2 flex items-center gap-1.5 text-sm ${
-            feedback.ok ? "text-emerald-600" : "text-destructive"
-          }`}
-        >
-          {feedback.ok ? (
-            <Check className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          )}
-          {feedback.text}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /*  UoM Conversion Indicator                                          */
 /* ------------------------------------------------------------------ */
 
@@ -556,6 +395,7 @@ function FormBody({
   reorderInfo,
   stockInStats,
   isOwner = false,
+  nextNoNota = "",
 }: {
   products: Product[];
   suppliers: Supplier[];
@@ -563,6 +403,7 @@ function FormBody({
   reorderInfo: { supplierName: string; noSurat: string | null; noNota?: string | null; itemCount: number } | null;
   stockInStats: StockInStats;
   isOwner?: boolean;
+  nextNoNota?: string;
 }) {
   const {
     register,
@@ -676,7 +517,12 @@ function FormBody({
     setValue("tgl_nota", "");
     setValue("tgl_jatuh_tempo", "");
     setValue("no_surat", "");
-    setValue("no_nota", "");
+    setValue(
+      "no_nota",
+      nomorPembelianBerikutnya(
+        (res as { no_nota?: string } | null)?.no_nota || data.no_nota?.trim() || nextNoNota,
+      ),
+    );
     setValue("items", [
       { id_produk: 0, supplied_qty: 1, supplied_unit: "", total_cost: 0, keterangan: "" },
     ]);
@@ -748,8 +594,8 @@ function FormBody({
             <span className="truncate">
               <span className="font-semibold text-foreground">Ulangi Pembelian</span>
               {reorderInfo.supplierName && ` — ${reorderInfo.supplierName}`}
-              {reorderInfo.noSurat ? ` · No. Faktur ${reorderInfo.noSurat}` : ""}
-              {reorderInfo.noNota ? ` · No. Nota ${reorderInfo.noNota}` : ""}
+              {reorderInfo.noSurat ? ` · Nota Supplier ${reorderInfo.noSurat}` : ""}
+              {reorderInfo.noNota ? ` · Nomor Pembelian ${reorderInfo.noNota}` : ""}
               {" · "}
               {reorderInfo.itemCount} item terisi. Sesuaikan qty & harga bila perlu.
             </span>
@@ -764,14 +610,46 @@ function FormBody({
         </div>
       )}
 
-      {/* Header fields */}
-      <div className="shrink-0 flex flex-col md:flex-row md:items-end gap-4 px-6 py-5 border-b border-border bg-transparent">
+      {/* Header fields — urutan prioritas: Nomor Pembelian, Nota Supplier, lalu sisanya */}
+      <div className="shrink-0 flex flex-col md:flex-row md:flex-wrap md:items-end gap-4 px-6 py-5 border-b border-border bg-transparent">
+        <div className="flex flex-col gap-1.5 w-full md:w-auto">
+          <label
+            htmlFor="no_nota"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
+          >
+            Nomor Pembelian
+          </label>
+          <input
+            id="no_nota"
+            type="text"
+            readOnly
+            {...register("no_nota")}
+            className="h-9 w-full rounded-md border border-input bg-muted/40 px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 w-full md:w-auto">
+          <label
+            htmlFor="no_surat"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
+          >
+            Nota Supplier
+          </label>
+          <input
+            id="no_surat"
+            type="text"
+            placeholder="Opsional"
+            {...register("no_surat")}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+        </div>
+
         <div className="flex flex-col gap-1.5 w-full md:w-auto">
           <label
             htmlFor="id_supplier"
             className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
-            Supplier
+            Supplier <span className="text-destructive">*</span>
           </label>
           <select
             id="id_supplier"
@@ -792,7 +670,7 @@ function FormBody({
             htmlFor="tgl_masuk"
             className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
-            Tanggal Sampai
+            Tanggal Supplier <span className="text-destructive">*</span>
           </label>
           <input
             id="tgl_masuk"
@@ -807,7 +685,7 @@ function FormBody({
             htmlFor="tgl_nota"
             className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
-            Tanggal Nota
+            Tanggal Beli
           </label>
           <input
             id="tgl_nota"
@@ -831,74 +709,39 @@ function FormBody({
             className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
           />
         </div>
-
-        <div className="flex flex-col gap-1.5 w-full md:w-auto">
-          <label
-            htmlFor="no_surat"
-            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
-          >
-            No. Faktur
-          </label>
-          <input
-            id="no_surat"
-            type="text"
-            placeholder="Opsional"
-            {...register("no_surat")}
-            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5 w-full md:w-auto">
-          <label
-            htmlFor="no_nota"
-            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
-          >
-            No. Nota
-          </label>
-          <input
-            id="no_nota"
-            type="text"
-            placeholder="Opsional"
-            {...register("no_nota")}
-            className="h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
-          />
-        </div>
       </div>
-
-      {/* Barcode focus-scan */}
-      <BarcodeScanBar products={products} append={append} />
 
       {/* Table */}
       <div className="flex-1 overflow-auto min-h-0">
-        <table className="w-full min-w-[900px]">
+        <table className="w-full min-w-[900px] table-fixed">
           <thead>
             <tr className="border-b border-border/60 bg-muted/80 backdrop-blur-md sticky top-0 z-10">
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 w-10 text-center px-2">
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap w-10 text-center px-2">
                 #
               </th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left px-2">
-                Produk
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-left px-2 w-[440px]">
+                Produk <span className="text-destructive">*</span>
               </th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left w-[110px] px-2">
-                Satuan Suplai
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-left w-[128px] px-2">
+                Satuan Suplai <span className="text-destructive">*</span>
               </th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left w-[110px] px-2">
-                Qty Masuk
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-left w-[110px] px-2">
+                Qty Masuk <span className="text-destructive">*</span>
               </th>
               {isOwner && (
-                <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left w-[140px] px-2">
+                <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-left w-[180px] px-2">
                   Total Harga
                 </th>
               )}
               {isOwner && (
-                <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-right w-[120px] px-2">
+                <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-right w-[120px] px-2">
                   Harga/Pcs
                 </th>
               )}
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-right w-[110px] px-2">
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-right w-[110px] px-2">
                 Base Qty
               </th>
-              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 text-left w-[160px] px-2">
+              <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-10 whitespace-nowrap text-left px-2 w-[200px]">
                 Keterangan
               </th>
               <th className="w-10 px-2" />
@@ -923,11 +766,11 @@ function FormBody({
                   <td className="text-center text-sm text-muted-foreground tabular-nums px-2 py-2 align-top pt-5">
                     {index + 1}
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="px-2 py-2 align-top">
                     <ProductCombo index={index} products={products} stats={stockInStats} />
                     <ConversionIndicator index={index} products={products} />
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="px-2 py-2 align-top">
                     <select
                       {...register(`items.${index}.supplied_unit`)}
                       className={inputBase + " cursor-not-allowed opacity-70"}
@@ -939,7 +782,7 @@ function FormBody({
                       ))}
                     </select>
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="px-2 py-2 align-top">
                     <Input
                       type="number"
                       min={0}
@@ -952,15 +795,19 @@ function FormBody({
                     />
                   </td>
                   {isOwner && (
-                    <td className="px-2 py-2">
-                      <Input
-                        type="number"
-                        min={0}
-                        step="any"
-                        {...register(`items.${index}.total_cost`, {
-                          valueAsNumber: true,
-                        })}
-                        className="h-9 tabular-nums font-medium"
+                    <td className="px-2 py-2 align-top">
+                      <Controller
+                        control={control}
+                        name={`items.${index}.total_cost`}
+                        render={({ field }) => (
+                          <RupiahInput
+                            allowDecimal
+                            value={field.value ?? ""}
+                            onValueChange={(raw) => field.onChange(raw === "" ? 0 : Number(raw))}
+                            onBlur={field.onBlur}
+                            className="h-9 tabular-nums font-medium"
+                          />
+                        )}
                       />
                     </td>
                   )}
@@ -972,7 +819,7 @@ function FormBody({
                   <td className="px-2 py-2 text-right tabular-nums text-sm font-medium text-foreground align-top pt-5">
                     {baseQty > 0 ? `${baseQty} ${selectedProduct?.inventory_unit || "pcs"}` : "-"}
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="px-2 py-2 align-top">
                     <input
                       {...register(`items.${index}.keterangan`)}
                       placeholder="Catatan opsional"
@@ -1071,6 +918,7 @@ export default function StockInClient({
   initialReorder = null,
   stockInStats = {},
   isOwner = false,
+  nextNoNota,
 }: {
   products: Product[];
   suppliers: Supplier[];
@@ -1078,6 +926,7 @@ export default function StockInClient({
   initialReorder?: ReorderPrefill | null;
   stockInStats?: StockInStats;
   isOwner?: boolean;
+  nextNoNota?: string;
 }) {
   const today = getTodayWIB();
 
@@ -1101,7 +950,7 @@ export default function StockInClient({
       tgl_nota: "",
       tgl_jatuh_tempo: "",
       no_surat: "",
-      no_nota: "",
+      no_nota: nextNoNota ?? formatNomorPembelian(today, 1),
       items: prefilledItems,
     },
   });
@@ -1135,6 +984,7 @@ export default function StockInClient({
             reorderInfo={reorderInfo}
             stockInStats={stockInStats}
             isOwner={isOwner}
+            nextNoNota={nextNoNota ?? formatNomorPembelian(today, 1)}
           />
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { getTodayWIB } from "@/lib/utils";
 import {
   fetchCashSummary,
@@ -151,7 +152,7 @@ export default function BukaKasirClient({
 
       <div className="flex-1 flex flex-col min-h-0 bg-background border border-border rounded-[12px] shadow-[0_1px_3px_rgba(0,55,112,0.08)] overflow-hidden relative">
         <div className="flex-1 overflow-y-auto p-6 lg:p-10">
-          <div className="max-w-3xl mx-auto space-y-10">
+          <div className="space-y-10">
             <div className="flex items-center gap-3">
               <label
                 htmlFor="date"
@@ -195,25 +196,15 @@ export default function BukaKasirClient({
                       htmlFor="awal"
                       className="font-medium text-foreground"
                     >
-                      Uang Awal Sesi (Rp)
+                      Uang Awal Sesi (Rp) <span className="text-destructive">*</span>
                     </label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground font-medium">
-                        Rp
-                      </span>
-                      <Input
-                        id="awal"
-                        type="number"
-                        placeholder="Contoh: 200000"
-                        value={uangAwal}
-                        onChange={(e) =>
-                          setUangAwal(
-                            e.target.value === "" ? "" : e.target.value,
-                          )
-                        }
-                        className="pl-12 h-14 text-2xl font-semibold tabular-nums shadow-sm"
-                      />
-                    </div>
+                    <RupiahInput
+                      id="awal"
+                      placeholder="Contoh: 200.000"
+                      value={uangAwal}
+                      onValueChange={setUangAwal}
+                      className="h-14 text-2xl font-semibold tabular-nums shadow-sm"
+                    />
                     <p className="text-xs text-muted-foreground">
                       Contoh: uang awal 200.000 → di akhir hari laci berisi
                       1.200.000 → penambahan hari ini = 1.000.000.

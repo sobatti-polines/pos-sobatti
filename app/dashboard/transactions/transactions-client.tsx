@@ -8,7 +8,7 @@ import DataTable, { type Column, type FilterDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import { parseDbTimestamp } from "@/lib/datetime";
 import Link from "next/link";
@@ -835,16 +835,14 @@ export default function TransactionsClient({
                       <span className="text-muted-foreground whitespace-nowrap">{itemQtyLabel(item)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs text-muted-foreground">HPP per unit (Rp)</span>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="any"
+                      <span className="text-xs text-muted-foreground">HPP per unit (Rp) <span className="text-destructive">*</span></span>
+                      <RupiahInput
+                        allowDecimal
                         value={hppModal.values[item.id] ?? ""}
-                        onChange={(e) =>
+                        onValueChange={(raw) =>
                           setHppModal((prev) => ({
                             ...prev,
-                            values: { ...prev.values, [item.id]: e.target.value },
+                            values: { ...prev.values, [item.id]: raw },
                           }))
                         }
                         disabled={hppModal.saving}

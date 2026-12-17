@@ -450,7 +450,7 @@ export default function ReturPenjualanClient({
 
             {selectedTx && (
               <div className="space-y-2">
-                <Label>Barang Diretur</Label>
+                <Label>Barang Diretur <span className="text-destructive">*</span></Label>
                 <div className="space-y-2">
                   {selectedTx.items.map((item) => (
                     <div

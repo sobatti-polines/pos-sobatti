@@ -284,7 +284,7 @@ export function ReferenceClient({
             <>
               {activeTab === "merk" && (
                 <TableCell className="align-middle py-4">
-                  <Input autoFocus aria-label="Kode" placeholder="Kode (4 char)..."
+                  <Input autoFocus aria-label="Kode" placeholder="Kode (4 char)... *"
                     value={editForm.kode || ""}
                     onChange={(e) => setEditForm(prev => ({ ...prev, kode: e.target.value.toUpperCase().slice(0, 4) }))}
                     className="h-8 font-mono"
@@ -293,7 +293,7 @@ export function ReferenceClient({
                 </TableCell>
               )}
               <TableCell className="align-middle py-4">
-                <Input autoFocus={activeTab !== "merk"} aria-label="Nama" placeholder="Nama..."
+                <Input autoFocus={activeTab !== "merk"} aria-label="Nama" placeholder="Nama... *"
                   value={editForm.nama || ""}
                   onChange={(e) => setEditForm(prev => ({ ...prev, nama: e.target.value }))}
                   className="h-8"

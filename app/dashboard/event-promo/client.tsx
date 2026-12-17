@@ -7,6 +7,7 @@ import DataTable, { type Column, type DeleteModalConfig } from "@/components/dat
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -349,7 +350,11 @@ export default function EventPromoClient({ initialPromos, products }: { initialP
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">Nilai Diskon <span className="text-destructive">*</span></label>
+                  {form.tipe_diskon === "nominal" ? (
+                  <RupiahInput value={form.nilai_diskon || ""} onValueChange={(raw) => setForm({...form, nilai_diskon: raw})} className="h-11 bg-background" />
+                ) : (
                   <Input type="number" min="0" value={form.nilai_diskon || ""} onChange={e => setForm({...form, nilai_diskon: e.target.value})} className="h-11 bg-background" />
+                )}
                 </div>
               </div>
               <label className="flex items-center gap-3 mt-1 cursor-pointer w-fit">

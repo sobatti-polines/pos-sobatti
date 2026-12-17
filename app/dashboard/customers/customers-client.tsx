@@ -227,7 +227,7 @@ export default function CustomersClient({ initialCustomers }: { initialCustomers
         return (
           <>
             <TableCell className="pl-6 align-top pt-4">
-              <Input autoFocus aria-label="Nama Pelanggan" placeholder="Nama Pelanggan"
+              <Input autoFocus aria-label="Nama Pelanggan" placeholder="Nama Pelanggan *"
                 value={editForm.nama_pelanggan || ""}
                 onChange={(e) => setEditForm(prev => ({ ...prev, nama_pelanggan: e.target.value }))}
                 className="h-8 text-[13px]"

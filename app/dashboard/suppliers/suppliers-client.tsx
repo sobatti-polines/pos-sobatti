@@ -215,7 +215,7 @@ export default function SuppliersClient({ initialSuppliers }: { initialSuppliers
         return (
           <>
             <TableCell className="pl-6 align-top pt-4">
-              <Input autoFocus aria-label="Nama Supplier" placeholder="Nama Supplier"
+              <Input autoFocus aria-label="Nama Supplier" placeholder="Nama Supplier *"
                 value={editForm.nama_supplier || ""}
                 onChange={(e) => setEditForm(prev => ({ ...prev, nama_supplier: e.target.value }))}
                 className="h-8 text-[13px]"

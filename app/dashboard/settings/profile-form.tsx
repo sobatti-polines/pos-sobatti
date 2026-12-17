@@ -69,7 +69,7 @@ export function ProfileForm({ initialUsername }: { initialUsername: string }) {
             htmlFor="username"
             className="block text-sm font-medium text-foreground mb-2"
           >
-            Username
+            Username <span className="text-destructive">*</span>
           </label>
           <Input
             id="username"

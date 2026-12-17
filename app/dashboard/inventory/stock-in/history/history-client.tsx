@@ -260,11 +260,11 @@ export default function StockInHistoryClient({
 
   const handleExportCSV = async () => {
     const headers = [
-      "Tanggal Sampai",
-      "Tanggal Nota",
+      "Tanggal Supplier",
+      "Tanggal Beli",
       "Tanggal Jatuh Tempo",
-      "No. Faktur",
-      "No. Nota",
+      "Nota Supplier",
+      "Nomor Pembelian",
       "Supplier",
       "Produk",
       "Satuan Suplai",
@@ -298,11 +298,11 @@ export default function StockInHistoryClient({
 
   const handleExportPDF = async () => {
     const headers = [
-      "Tanggal Sampai",
-      "Tanggal Nota",
+      "Tanggal Supplier",
+      "Tanggal Beli",
       "Jatuh Tempo",
-      "No. Faktur",
-      "No. Nota",
+      "Nota Supplier",
+      "Nomor Pembelian",
       "Produk",
       "Base Qty",
       ...(isOwner ? ["HPP/Pcs"] : []),
@@ -421,12 +421,12 @@ export default function StockInHistoryClient({
   };
 
   const columns: Column<StockInHistoryRecord>[] = [
-    { key: "tgl_masuk", header: "Tanggal Sampai", sortable: true, className: "pl-6", headerClassName: "pl-6 w-[130px]", render: (h) => rowText(h, formatDate(h.tgl_masuk)) },
-    { key: "tgl_nota", header: "Tanggal Nota", sortable: true, mobileHide: true, headerClassName: "w-[130px]", render: (h) => rowText(h, h.tgl_nota ? formatDate(h.tgl_nota) : "-") },
+    { key: "tgl_masuk", header: "Tanggal Supplier", sortable: true, className: "pl-6", headerClassName: "pl-6 w-[130px]", render: (h) => rowText(h, formatDate(h.tgl_masuk)) },
+    { key: "tgl_nota", header: "Tanggal Beli", sortable: true, mobileHide: true, headerClassName: "w-[130px]", render: (h) => rowText(h, h.tgl_nota ? formatDate(h.tgl_nota) : "-") },
     { key: "tgl_jatuh_tempo", header: "Jatuh Tempo", sortable: true, mobileHide: true, headerClassName: "w-[120px]", render: (h) => rowText(h, h.tgl_jatuh_tempo ? formatDate(h.tgl_jatuh_tempo) : "-") },
     { key: "created_at", header: "Waktu Input", sortable: true, mobileHide: true, headerClassName: "w-[140px]", render: (h) => rowText(h, formatDateTime(h.created_at)) },
-    { key: "no_surat", header: "No. Faktur", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_surat || "-") },
-    { key: "no_nota", header: "No. Nota", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_nota || "-") },
+    { key: "no_surat", header: "Nota Supplier", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_surat || "-") },
+    { key: "no_nota", header: "Nomor Pembelian", sortable: true, mobileHide: true, render: (h) => rowText(h, h.no_nota || "-") },
     { key: "supplier", header: "Supplier", sortable: true, sortKey: "supplier.nama_supplier", render: (h) => rowText(h, h.supplier?.nama_supplier || "Umum") },
     { key: "produk", header: "Produk", sortable: true, sortKey: "produk.nama_produk", render: (h) => rowText(h, h.produk?.nama_produk || "Produk dihapus") },
     {
@@ -552,7 +552,7 @@ export default function StockInHistoryClient({
         rowKey={(h) => h.id}
         search={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Cari produk / No. Faktur / No. Nota..."
+        searchPlaceholder="Cari produk / Nota Supplier / Nomor Pembelian..."
         sortConfig={table.sortConfig}
         onSort={table.handleSort}
         currentPage={table.currentPage}
@@ -607,7 +607,7 @@ export default function StockInHistoryClient({
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label htmlFor="edit-tgl">Tanggal Sampai</Label>
+              <Label htmlFor="edit-tgl">Tanggal Supplier <span className="text-destructive">*</span></Label>
               <Input
                 id="edit-tgl"
                 type="date"
@@ -617,7 +617,7 @@ export default function StockInHistoryClient({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-tgl-nota">Tanggal Nota</Label>
+              <Label htmlFor="edit-tgl-nota">Tanggal Beli</Label>
               <Input
                 id="edit-tgl-nota"
                 type="date"
@@ -637,7 +637,7 @@ export default function StockInHistoryClient({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-no">No. Faktur</Label>
+              <Label htmlFor="edit-no">Nota Supplier</Label>
               <Input
                 id="edit-no"
                 placeholder="Opsional"
@@ -647,7 +647,7 @@ export default function StockInHistoryClient({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-no-nota">No. Nota</Label>
+              <Label htmlFor="edit-no-nota">Nomor Pembelian</Label>
               <Input
                 id="edit-no-nota"
                 placeholder="Opsional"

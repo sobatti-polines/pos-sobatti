@@ -196,7 +196,7 @@ export default function ReturClient({
     },
     {
       key: "no_surat",
-      header: "No. Faktur",
+      header: "Nota Supplier",
       sortable: true,
       mobileHide: true,
       render: (r) => r.no_surat || "-",
@@ -315,7 +315,7 @@ export default function ReturClient({
         rowKey={(r) => r.id}
         search={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Cari produk / No. Faktur / supplier..."
+        searchPlaceholder="Cari produk / Nota Supplier / supplier..."
         sortConfig={table.sortConfig}
         onSort={table.handleSort}
         currentPage={table.currentPage}

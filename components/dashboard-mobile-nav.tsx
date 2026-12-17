@@ -365,7 +365,7 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                         {isOwner && (
                           <Link href="/dashboard/laporan/stok-opname" className={subLinkClass("/dashboard/laporan/stok-opname")} onClick={() => setIsOpen(false)}>
                             <ClipboardList className="w-4 h-4" />
-                            <span>Stok Opname</span>
+                            <span>Laporan Stok Opname</span>
                             <NavLinkPending />
                           </Link>
                         )}
@@ -385,14 +385,14 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                         Kasir & Keuangan
                       </div>
                       <div className="flex flex-col gap-1">
-                        <Link href="/dashboard/keuangan/kas-admin" className={linkClass("/dashboard/keuangan/kas-admin")} onClick={() => setIsOpen(false)}>
-                          <Coins className="w-5 h-5" />
-                          <span>Kas Admin</span>
-                          <NavLinkPending />
-                        </Link>
                         <Link href="/dashboard/laporan-kasir" className={linkClass("/dashboard/laporan-kasir")} onClick={() => setIsOpen(false)}>
                           <FileText className="w-5 h-5" />
-                          <span>Riwayat Kas Harian</span>
+                          <span>Laporan Kas Harian</span>
+                          <NavLinkPending />
+                        </Link>
+                        <Link href="/dashboard/keuangan/kas-admin" className={linkClass("/dashboard/keuangan/kas-admin")} onClick={() => setIsOpen(false)}>
+                          <Coins className="w-5 h-5" />
+                          <span>Pemasukan</span>
                           <NavLinkPending />
                         </Link>
                         {isFinancial && (

@@ -10,7 +10,7 @@ import {
   Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { updateHargaBarangMasuk, markTidakAdaHarga } from "./actions";
 
 interface PendingItem {
@@ -260,7 +260,7 @@ export default function TentukanHargaClient({
                           Satuan
                         </th>
                         <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-left px-4 w-[200px]">
-                          Total Harga
+                          Total Harga <span className="text-destructive">*</span>
                         </th>
                         <th className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider h-9 text-left px-4 w-[120px]">
                           HPP Saat Ini
@@ -303,14 +303,12 @@ export default function TentukanHargaClient({
                               {item.supplied_unit ?? "-"}
                             </td>
                             <td className="px-4 py-3">
-                              <Input
-                                type="number"
-                                min={0}
-                                step="any"
+                              <RupiahInput
+                                allowDecimal
                                 placeholder="Masukkan harga..."
                                 value={currentPrice ?? ""}
-                                onChange={(e) =>
-                                  handlePriceChange(item.id, e.target.value)
+                                onValueChange={(raw) =>
+                                  handlePriceChange(item.id, raw)
                                 }
                                 className="h-9 tabular-nums font-medium"
                               />

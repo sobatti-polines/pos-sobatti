@@ -151,7 +151,7 @@ export default function ArusKasClient({
 
         {error && !loading && (
           <div className="p-6 lg:p-8">
-            <div className="p-4 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg flex items-center gap-2 max-w-7xl mx-auto">
+            <div className="p-4 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg flex items-center gap-2">
               <AlertCircle className="w-4 h-4" />
               {error}
             </div>
@@ -171,7 +171,7 @@ export default function ArusKasClient({
         )}
 
         {data && !loading && (
-          <div className="max-w-7xl mx-auto w-full p-6 lg:p-10">
+          <div className="w-full p-6 lg:p-10">
             {/* Print Header */}
             <div className="hidden print:block pb-8 mb-10 text-center border-b border-border">
               {store?.nama_toko && <p className="text-lg font-semibold uppercase tracking-widest">{store.nama_toko}</p>}

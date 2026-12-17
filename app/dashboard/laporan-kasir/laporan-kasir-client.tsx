@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
 import {
@@ -205,7 +206,7 @@ export default function LaporanKasirClient({
       </div>
 
       <div className="flex-1 overflow-y-auto min-h-0 relative">
-        <div className="max-w-7xl mx-auto w-full p-6 lg:p-10">
+        <div className="w-full p-6 lg:p-10">
           {/* Print Header */}
           <div className="hidden print:block pb-8 mb-10 text-center border-b border-border">
             {store?.nama_toko && <p className="text-lg font-semibold uppercase tracking-widest">{store.nama_toko}</p>}
@@ -383,12 +384,12 @@ export default function LaporanKasirClient({
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="lkr-uang-awal" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Uang Awal Sesi (Rp)</Label>
-              <Input id="lkr-uang-awal" type="number" min={0} value={uangAwalInput} onChange={(e) => setUangAwalInput(e.target.value)} className="h-11 tabular-nums" />
+              <Label htmlFor="lkr-uang-awal" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Uang Awal Sesi (Rp) <span className="text-destructive">*</span></Label>
+              <RupiahInput id="lkr-uang-awal" value={uangAwalInput} onValueChange={setUangAwalInput} className="h-11 tabular-nums" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="lkr-uang-aktual" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Uang Aktual (Rp)</Label>
-              <Input id="lkr-uang-aktual" type="number" min={0} value={uangAktualInput} onChange={(e) => setUangAktualInput(e.target.value)} className="h-11 tabular-nums" placeholder="Kosongkan jika sesi belum ditutup" />
+              <RupiahInput id="lkr-uang-aktual" value={uangAktualInput} onValueChange={setUangAktualInput} className="h-11 tabular-nums" placeholder="Kosongkan jika sesi belum ditutup" />
             </div>
             {editError && (
               <div className="flex items-center gap-2 p-3 bg-destructive/10 text-destructive text-sm rounded-md border border-destructive/20">

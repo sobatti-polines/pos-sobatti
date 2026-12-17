@@ -8,6 +8,7 @@ import { updateStoreSettings, StoreSettingsState } from "./store-actions";
 import { Save, CheckCircle2, Store, CreditCard, Receipt, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Select } from "@/components/ui/select";
 
 const initialState: StoreSettingsState = {
@@ -96,7 +97,7 @@ export function StoreForm({ initialData }: StoreFormProps) {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label htmlFor="nama_toko" className="text-sm font-medium">Nama Toko</label>
+            <label htmlFor="nama_toko" className="text-sm font-medium">Nama Toko <span className="text-destructive">*</span></label>
             <Input id="nama_toko" name="nama_toko" defaultValue={initialData?.nama_toko} required  />
           </div>
           <div className="space-y-2">
@@ -133,7 +134,7 @@ export function StoreForm({ initialData }: StoreFormProps) {
           </div>
           <div className="space-y-2">
             <label htmlFor="poin_min_pembelian" className="text-sm font-medium">Min. Pembelian untuk 1 Poin (Rp)</label>
-            <Input id="poin_min_pembelian" name="poin_min_pembelian" type="number" step="1000" defaultValue={initialData?.poin_min_pembelian} className="tabular-nums" />
+            <RupiahInput id="poin_min_pembelian" name="poin_min_pembelian" defaultValue={initialData?.poin_min_pembelian} className="tabular-nums" />
           </div>
           <div className="space-y-2">
             <label htmlFor="jenis_nota" className="text-sm font-medium">Jenis Nota Default</label>
