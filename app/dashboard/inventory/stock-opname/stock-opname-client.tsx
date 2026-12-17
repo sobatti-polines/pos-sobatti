@@ -436,7 +436,7 @@ function Step2({
   const [filterKategori, setFilterKategori] = useState("all");
   const [groupBy, setGroupBy] = useState<OpnameGroupBy>("area");
   // Filter tampilan tabel saja (tidak dipakai untuk cetak template).
-  const [filterAbjad, setFilterAbjad] = useState("all");
+  const [urutanAbjad, setUrutanAbjad] = useState<"az" | "za">("az");
   const [filterMerkTabel, setFilterMerkTabel] = useState("all");
   const [filterAreaTabel, setFilterAreaTabel] = useState("all");
   const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
@@ -451,30 +451,36 @@ function Step2({
       if (item.id_produk <= 0) return true;
       const p = productById.get(item.id_produk);
       if (!p) return true;
-      const huruf = p.nama_produk.trim().charAt(0).toUpperCase();
       const merk = p.merk?.nama || "Tanpa Merk";
       const area = p.lokasi_area?.nama || "Tanpa Lokasi";
       const kategori = p.kategori?.nama || "Tanpa Kategori";
-      const cocokAbjad =
-        filterAbjad === "all" ||
-        (filterAbjad === "#" ? !/[A-Z]/.test(huruf) : huruf === filterAbjad);
       return (
-        cocokAbjad &&
         (filterMerkTabel === "all" || merk === filterMerkTabel) &&
         (filterAreaTabel === "all" || area === filterAreaTabel) &&
         (filterKategoriTabel === "all" || kategori === filterKategoriTabel)
       );
     },
-    [productById, filterAbjad, filterMerkTabel, filterAreaTabel, filterKategoriTabel]
+    [productById, filterMerkTabel, filterAreaTabel, filterKategoriTabel]
   );
 
-  const visibleItems = useMemo(
-    () =>
-      items
-        .map((item, idx) => ({ item, idx }))
-        .filter(({ item }) => cocokFilterTampilan(item)),
-    [items, cocokFilterTampilan]
-  );
+  const visibleItems = useMemo(() => {
+    const rows = items
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => cocokFilterTampilan(item));
+    const namaProduk = ({ item }: { item: Step2Item }) => {
+      const p = item.id_produk > 0 ? productById.get(item.id_produk) : undefined;
+      return p?.nama_produk ?? "";
+    };
+    return [...rows].sort((a, b) => {
+      // Baris tanpa produk (baris tambah baru) selalu di bawah.
+      const aKosong = a.item.id_produk <= 0;
+      const bKosong = b.item.id_produk <= 0;
+      if (aKosong !== bKosong) return aKosong ? 1 : -1;
+      if (aKosong && bKosong) return 0;
+      const cmp = namaProduk(a).localeCompare(namaProduk(b), "id", { sensitivity: "base" });
+      return urutanAbjad === "az" ? cmp : -cmp;
+    });
+  }, [items, cocokFilterTampilan, productById, urutanAbjad]);
 
   const merkOptions = useMemo(
     () =>
@@ -1092,16 +1098,13 @@ function Step2({
           Filter Tampilan
         </span>
         <select
-          aria-label="Filter abjad"
-          value={filterAbjad}
-          onChange={(e) => setFilterAbjad(e.target.value)}
+          aria-label="Urutkan abjad"
+          value={urutanAbjad}
+          onChange={(e) => setUrutanAbjad(e.target.value === "za" ? "za" : "az")}
           className="h-8 rounded-md border border-input bg-background px-2 text-xs"
         >
-          <option value="all">Semua Abjad</option>
-          {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((h) => (
-            <option key={h} value={h}>{h}</option>
-          ))}
-          <option value="#">#</option>
+          <option value="az">Abjad A-Z</option>
+          <option value="za">Abjad Z-A</option>
         </select>
         <select
           aria-label="Filter merk tabel"
