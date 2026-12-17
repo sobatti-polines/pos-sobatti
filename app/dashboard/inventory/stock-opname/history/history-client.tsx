@@ -19,14 +19,6 @@ function formatDate(dateStr: string) {
   }).format(date);
 }
 
-function formatIDR(n: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-  }).format(n);
-}
-
 /* ------------------------------------------------------------------ */
 /*  Types                                                               */
 /* ------------------------------------------------------------------ */
@@ -160,15 +152,6 @@ function SesiAccordion({
           <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
             {sesi.total_item} item
           </span>
-          {sesi.total_nilai !== 0 && (
-            <span
-              className={`text-[11px] tabular-nums font-medium ${
-                sesi.total_nilai > 0 ? "text-emerald-600" : "text-destructive"
-              }`}
-            >
-              {formatIDR(sesi.total_nilai)}
-            </span>
-          )}
         </button>
         {sesi.status === "DRAFT" && onCancel && (
           <div className="shrink-0 flex items-center gap-2">
@@ -290,16 +273,6 @@ function SesiAccordion({
                   }`}
                 >
                   {sesi.total_selisih > 0 ? `+${sesi.total_selisih}` : sesi.total_selisih}
-                </strong>
-              </span>
-              <span>
-                Nilai:{" "}
-                <strong
-                  className={`tabular-nums ${
-                    sesi.total_nilai > 0 ? "text-emerald-600" : sesi.total_nilai < 0 ? "text-destructive" : ""
-                  }`}
-                >
-                  {formatIDR(sesi.total_nilai)}
                 </strong>
               </span>
             </div>
