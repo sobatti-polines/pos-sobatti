@@ -187,8 +187,9 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
 
   const [editingPriceItem, setEditingPriceItem] = useState<{id_produk: number, satuan_jual: string | null} | null>(null);
   const [editingPriceValue, setEditingPriceValue] = useState<string>("");
-  // Tanggal transaksi (default sekarang, bisa dimundurkan untuk input susulan).
-  const [tglTransaksi, setTglTransaksi] = useState<string>(() => getWibDateTimeInput());
+  // Tanggal transaksi susulan. Kosong = pakai jam saat checkout (otomatis).
+  const [isBackdate, setIsBackdate] = useState(false);
+  const [tglTransaksi, setTglTransaksi] = useState<string>("");
 
 
   const handleLogout = async () => {
@@ -693,18 +694,24 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
 
   const handleCheckout = async () => {
     const nowWib = getWibDateTimeInput();
-    if (!tglTransaksi) {
-      usePosStore.setState({ checkoutError: "Tanggal transaksi wajib diisi" });
-      return;
+    let backdatePayload: string | undefined;
+    if (isBackdate) {
+      if (!tglTransaksi) {
+        usePosStore.setState({ checkoutError: "Tanggal transaksi wajib diisi" });
+        return;
+      }
+      if (tglTransaksi > nowWib) {
+        usePosStore.setState({ checkoutError: "Tanggal transaksi tidak boleh di masa depan" });
+        return;
+      }
+      backdatePayload = `${tglTransaksi}:00+07:00`;
     }
-    if (tglTransaksi > nowWib) {
-      usePosStore.setState({ checkoutError: "Tanggal transaksi tidak boleh di masa depan" });
-      return;
-    }
-    const result = await checkout(`${tglTransaksi}:00+07:00`);
+    // Tanpa tanggal susulan: parameter tidak dikirim, server pakai waktu sekarang.
+    const result = await checkout(backdatePayload);
     if (result.success && result.id) {
       setNumpadValue("");
-      setTglTransaksi(getWibDateTimeInput());
+      setIsBackdate(false);
+      setTglTransaksi("");
       let url = `/pos/invoice/${result.id}`;
       const isAutoPrint = metodeCetak === "Direct" ? "&print=auto" : "";
       
@@ -1276,20 +1283,40 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
               </div>
             </div>
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Tanggal Transaksi</span>
-              </div>
-              <input
-                type="datetime-local"
-                value={tglTransaksi}
-                max={getWibDateTimeInput()}
-                onChange={(e) => setTglTransaksi(e.target.value)}
-                className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] shadow-sm transition-colors outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20"
-              />
-              {tglTransaksi && tglTransaksi.slice(0, 10) < getWibDateTimeInput().slice(0, 10) && (
-                <p className="mt-2 text-xs font-medium text-amber-600">
-                  Transaksi dicatat untuk tanggal {formatTanggalTransaksi(tglTransaksi)}
+              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isBackdate}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsBackdate(checked);
+                    if (checked && !tglTransaksi) setTglTransaksi(getWibDateTimeInput());
+                    if (!checked) setTglTransaksi("");
+                  }}
+                  className="h-4 w-4 rounded border-input accent-primary"
+                />
+                Transaksi tanggal lampau
+              </label>
+              {!isBackdate && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Tanggal transaksi: sekarang, jam otomatis saat bayar
                 </p>
+              )}
+              {isBackdate && (
+                <div className="mt-2">
+                  <input
+                    type="datetime-local"
+                    value={tglTransaksi}
+                    max={getWibDateTimeInput()}
+                    onChange={(e) => setTglTransaksi(e.target.value)}
+                    className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] shadow-sm transition-colors outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20"
+                  />
+                  {tglTransaksi && tglTransaksi.slice(0, 10) < getWibDateTimeInput().slice(0, 10) && (
+                    <p className="mt-2 text-xs font-medium text-amber-600">
+                      Transaksi dicatat untuk tanggal {formatTanggalTransaksi(tglTransaksi)}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           </div>
