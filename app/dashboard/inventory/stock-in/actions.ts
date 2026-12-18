@@ -38,6 +38,11 @@ const voidStockInSchema = z.object({
 
 const updateStockInSchema = z.object({
   id: z.number().int().positive("ID barang masuk tidak valid"),
+  id_produk: z.number().int().positive("Produk harus dipilih"),
+  id_supplier: z.number().int().positive("Supplier tidak valid").nullable().optional(),
+  supplied_qty: z.number().positive("Qty suplai harus lebih dari 0"),
+  supplied_unit: z.string().trim().min(1, "Satuan suplai harus diisi"),
+  total_cost: z.number().min(0, "Total harga tidak boleh negatif"),
   tgl_masuk: z
     .string()
     .min(1, "Tanggal harus diisi")
@@ -459,8 +464,10 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
   const { supabase, pengguna } = await getAuthUser();
   if (!supabase) return { error: "Unauthorized" };
 
-  const err = requireAdmin(pengguna);
-  if (err) return { error: err };
+  // Edit penuh (qty, harga, produk, supplier) hanya OWNER & ADMIN KEUANGAN.
+  if (!pengguna || !canViewFinancials(pengguna.level)) {
+    return { error: "Akses ditolak — hanya OWNER/ADMIN KEUANGAN" };
+  }
 
   const parsed = updateStockInSchema.safeParse(data);
   if (!parsed.success) {
@@ -468,11 +475,26 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
     return { error: messages.join(". ") };
   }
 
-  const { id, tgl_masuk, no_surat, no_nota, tgl_nota, tgl_jatuh_tempo, keterangan } = parsed.data;
+  const {
+    id,
+    id_produk,
+    id_supplier,
+    supplied_qty,
+    supplied_unit,
+    total_cost,
+    tgl_masuk,
+    no_surat,
+    no_nota,
+    tgl_nota,
+    tgl_jatuh_tempo,
+    keterangan,
+  } = parsed.data;
 
   const { data: existing, error: fetchError } = await supabase
     .from("barang_masuk")
-    .select("id, status, tgl_masuk, keterangan, no_surat, no_nota, tgl_nota, tgl_jatuh_tempo")
+    .select(
+      "id, status, tgl_masuk, keterangan, no_surat, no_nota, tgl_nota, tgl_jatuh_tempo, id_produk, id_supplier, supplied_qty, supplied_unit, total_cost, total, base_qty_added, base_cost_per_piece, harga_beli, jumlah"
+    )
     .eq("id", id)
     .single();
 
@@ -484,24 +506,61 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
     return { error: "Barang masuk sudah dibatalkan — tidak bisa diedit" };
   }
 
-  // Hanya field ringan: kembali qty/harga/produk/supplier TIDAK diizinkan di sini.
-  // Untuk mengubah itu, void dahulu lalu input ulang.
-  const { error: updateError } = await supabase
-    .from("barang_masuk")
-    .update({
+  // Mutasi stok & AVCO wajib atomik lewat RPC.
+  const { data: result, error: rpcError } = await supabase.rpc("edit_barang_masuk", {
+    p_id: id,
+    p_data: {
+      id_produk,
+      id_supplier: id_supplier ?? null,
+      supplied_qty,
+      supplied_unit: supplied_unit.trim(),
+      total_cost,
       tgl_masuk,
-      no_surat: no_surat?.trim() || null,
-      no_nota: no_nota?.trim() || null,
-      tgl_nota: tgl_nota?.trim() || null,
-      tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
-      keterangan: keterangan?.trim() || null,
-    })
-    .eq("id", id);
+      no_surat: no_surat?.trim() || "",
+      no_nota: no_nota?.trim() || "",
+      tgl_nota: tgl_nota?.trim() || "",
+      tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || "",
+      keterangan: keterangan?.trim() || "",
+    },
+  });
 
-  if (updateError) {
-    console.error("Update barang masuk error:", updateError);
-    return { error: "Gagal mengubah barang masuk: " + updateError.message };
+  if (rpcError) {
+    console.error("Update barang masuk error:", rpcError);
+    return { error: "Gagal mengubah barang masuk: " + rpcError.message };
   }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rpcResult = result as any;
+  if (rpcResult?.error) {
+    return { error: String(rpcResult.error) };
+  }
+
+  const dataLama = {
+    id_produk: existing.id_produk,
+    id_supplier: existing.id_supplier,
+    supplied_qty: existing.supplied_qty,
+    supplied_unit: existing.supplied_unit,
+    total_cost: existing.total_cost ?? existing.total,
+    tgl_masuk: existing.tgl_masuk,
+    no_surat: existing.no_surat,
+    no_nota: existing.no_nota,
+    tgl_nota: existing.tgl_nota,
+    tgl_jatuh_tempo: existing.tgl_jatuh_tempo,
+    keterangan: existing.keterangan,
+  };
+  const dataBaru = {
+    id_produk,
+    id_supplier: id_supplier ?? null,
+    supplied_qty,
+    supplied_unit: supplied_unit.trim(),
+    total_cost,
+    tgl_masuk,
+    no_surat: no_surat?.trim() || null,
+    no_nota: no_nota?.trim() || null,
+    tgl_nota: tgl_nota?.trim() || null,
+    tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
+    keterangan: keterangan?.trim() || null,
+  };
 
   await logActivity(supabase, {
     aksi: "UPDATE",
@@ -511,43 +570,17 @@ export async function updateBarangMasuk(data: z.infer<typeof updateStockInSchema
       aksi: "UPDATE",
       entitas: "barang_masuk",
       id_entitas: id,
-      data_lama: {
-        tgl_masuk: existing.tgl_masuk,
-        no_surat: existing.no_surat,
-        no_nota: existing.no_nota,
-        tgl_nota: existing.tgl_nota,
-        tgl_jatuh_tempo: existing.tgl_jatuh_tempo,
-        keterangan: existing.keterangan,
-      } as unknown as Record<string, unknown>,
-      data_baru: {
-        tgl_masuk,
-        no_surat: no_surat?.trim() || null,
-        no_nota: no_nota?.trim() || null,
-        tgl_nota: tgl_nota?.trim() || null,
-        tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
-        keterangan: keterangan?.trim() || null,
-      } as unknown as Record<string, unknown>,
+      data_lama: dataLama as unknown as Record<string, unknown>,
+      data_baru: dataBaru as unknown as Record<string, unknown>,
     }),
-    data_lama: {
-      tgl_masuk: existing.tgl_masuk,
-      no_surat: existing.no_surat,
-      no_nota: existing.no_nota,
-      tgl_nota: existing.tgl_nota,
-      tgl_jatuh_tempo: existing.tgl_jatuh_tempo,
-      keterangan: existing.keterangan,
-    } as unknown as Record<string, unknown>,
-    data_baru: {
-      tgl_masuk,
-      no_surat: no_surat?.trim() || null,
-      no_nota: no_nota?.trim() || null,
-      tgl_nota: tgl_nota?.trim() || null,
-      tgl_jatuh_tempo: tgl_jatuh_tempo?.trim() || null,
-      keterangan: keterangan?.trim() || null,
-    } as unknown as Record<string, unknown>,
+    data_lama: dataLama as unknown as Record<string, unknown>,
+    data_baru: dataBaru as unknown as Record<string, unknown>,
   });
 
   // Non-blocking: pengguna tidak menunggu refetch seluruh katalog produk.
   revalidateTag("inventory-products", "max");
   revalidatePath("/dashboard/inventory/stock-in/history");
+  revalidatePath("/dashboard/inventory/stock-in");
+  revalidatePath("/dashboard/inventory");
   return { success: true };
 }

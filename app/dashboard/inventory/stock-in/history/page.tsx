@@ -6,7 +6,7 @@ import { canViewFinancials, isOwnerLike } from "@/lib/roles";
 export default async function StockInHistoryPage() {
   const supabase = await createClient();
 
-  const [history, suppliersRes] = await Promise.all([
+  const [history, suppliersRes, productsRes, satuanRes] = await Promise.all([
     fetchAllRows(supabase, (db, from, to) =>
       db
         .from("barang_masuk")
@@ -33,20 +33,36 @@ export default async function StockInHistoryPage() {
           total_cost,
           base_cost_per_piece,
           jenis_masuk,
-          produk(nama_produk),
+          produk(id, nama_produk, conversion_ratio),
           supplier(id, nama_supplier)
         `)
         .order("tgl_masuk", { ascending: false })
         .order("created_at", { ascending: false })
         .range(from, to)
     ),
-    supabase.from("supplier").select("id, nama_supplier").order("nama_supplier")
+    supabase.from("supplier").select("id, nama_supplier").order("nama_supplier"),
+    fetchAllRows(supabase, (db, from, to) =>
+      db
+        .from("produk")
+        .select("id, nama_produk, conversion_ratio")
+        .eq("hitung_stok", true)
+        .order("nama_produk")
+        .range(from, to)
+    ).catch((e) => {
+      console.error("Failed to fetch products:", e);
+      return [];
+    }),
+    supabase.from("satuan").select("id, nama").order("nama"),
   ]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const historyData = (history ?? []) as any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const suppliers = (suppliersRes.data ?? []) as any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const products = (productsRes ?? []) as any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const satuanOptions = (satuanRes.data ?? []) as any[];
 
   const { data: { user } } = await supabase.auth.getUser();
   const isOwner = canViewFinancials(user?.user_metadata?.role);
@@ -63,7 +79,14 @@ export default async function StockInHistoryPage() {
         </p>
       </header>
 
-      <StockInHistoryClient initialHistory={historyData} suppliers={suppliers} isOwner={isOwner} canVoid={canVoid} />
+      <StockInHistoryClient
+        initialHistory={historyData}
+        suppliers={suppliers}
+        products={products}
+        satuanOptions={satuanOptions}
+        isOwner={isOwner}
+        canVoid={canVoid}
+      />
     </div>
   );
 }

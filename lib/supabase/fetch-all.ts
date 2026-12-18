@@ -48,8 +48,16 @@ export async function fetchAllRows<T = any>(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = (await query(supabase, from, to)) as any;
     if (error) {
-      console.error("fetchAllRows error:", error);
-      throw error;
+      const info = error as { message?: string; code?: string; details?: string; hint?: string };
+      const msg = info?.message || JSON.stringify(error);
+      console.error(
+        "fetchAllRows error:",
+        msg,
+        info?.code ? `[${info.code}]` : "",
+        info?.details || "",
+        info?.hint || ""
+      );
+      throw new Error(msg);
     }
     return (data ?? []) as T[];
   };

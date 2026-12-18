@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/rp-input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -73,7 +74,7 @@ interface StockInHistoryRecord {
   tgl_jatuh_tempo?: string | null;
   no_nota?: string | null;
   supplier: { id: number; nama_supplier: string } | null;
-  produk: { nama_produk: string } | null;
+  produk: { id: number; nama_produk: string; conversion_ratio?: number | null } | null;
   harga_beli: number;
   jumlah: number;
   total: number;
@@ -95,14 +96,29 @@ interface SupplierRecord {
   nama_supplier: string;
 }
 
+interface ProductOption {
+  id: number;
+  nama_produk: string;
+  conversion_ratio: number | null;
+}
+
+interface SatuanOption {
+  id: number;
+  nama: string;
+}
+
 export default function StockInHistoryClient({
   initialHistory,
   suppliers,
+  products = [],
+  satuanOptions = [],
   isOwner = false,
   canVoid = false,
 }: {
   initialHistory: StockInHistoryRecord[];
   suppliers: SupplierRecord[];
+  products?: ProductOption[];
+  satuanOptions?: SatuanOption[];
   isOwner?: boolean;
   canVoid?: boolean;
 }) {
@@ -118,7 +134,19 @@ export default function StockInHistoryClient({
   const [notice, setNotice] = useState<string | null>(null);
 
   const [editTarget, setEditTarget] = useState<StockInHistoryRecord | null>(null);
-  const [editForm, setEditForm] = useState({ tgl_masuk: "", tgl_nota: "", tgl_jatuh_tempo: "", no_surat: "", no_nota: "", keterangan: "" });
+  const [editForm, setEditForm] = useState({
+    tgl_masuk: "",
+    tgl_nota: "",
+    tgl_jatuh_tempo: "",
+    no_surat: "",
+    no_nota: "",
+    keterangan: "",
+    id_supplier: "",
+    id_produk: "",
+    supplied_qty: 0,
+    supplied_unit: "",
+    total_cost: 0,
+  });
   const [voidTarget, setVoidTarget] = useState<StockInHistoryRecord | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [pendingAction, setPendingAction] = useState<"edit" | "void" | null>(null);
@@ -137,17 +165,39 @@ export default function StockInHistoryClient({
       no_surat: h.no_surat || "",
       no_nota: h.no_nota || "",
       keterangan: h.keterangan || "",
+      id_supplier: h.supplier?.id ? String(h.supplier.id) : "",
+      id_produk: h.produk?.id ? String(h.produk.id) : "",
+      supplied_qty: Number(h.supplied_qty ?? h.jumlah ?? 0),
+      supplied_unit: h.supplied_unit || "",
+      total_cost: Number(h.total_cost ?? h.total ?? 0),
     });
     setEditTarget(h);
   };
 
   const handleConfirmEdit = () => {
     if (!editTarget) return;
+    if (!editForm.id_produk) {
+      setError("Produk harus dipilih");
+      return;
+    }
+    if (!editForm.supplied_qty || editForm.supplied_qty <= 0) {
+      setError("Qty suplai harus lebih dari 0");
+      return;
+    }
+    if (!editForm.supplied_unit.trim()) {
+      setError("Satuan suplai harus diisi");
+      return;
+    }
     setPendingAction("edit");
     setError(null);
     startTransition(async () => {
       const res = await updateBarangMasuk({
         id: editTarget.id,
+        id_produk: Number(editForm.id_produk),
+        id_supplier: editForm.id_supplier ? Number(editForm.id_supplier) : null,
+        supplied_qty: Number(editForm.supplied_qty),
+        supplied_unit: editForm.supplied_unit.trim(),
+        total_cost: Number(editForm.total_cost),
         tgl_masuk: editForm.tgl_masuk,
         tgl_nota: editForm.tgl_nota,
         tgl_jatuh_tempo: editForm.tgl_jatuh_tempo,
@@ -198,6 +248,33 @@ export default function StockInHistoryClient({
       }
     });
   };
+
+  // Pratinjau rasio, base qty, dan HPP/pcs untuk form edit.
+  const editProduct = products.find((p) => String(p.id) === editForm.id_produk);
+  const editRatio = editProduct
+    ? editTarget?.produk?.id === editProduct.id && editTarget.applied_conversion_ratio
+      ? editTarget.applied_conversion_ratio
+      : editProduct.conversion_ratio || 1
+    : 1;
+  const editBaseQty = editForm.supplied_qty * editRatio;
+  const editHpp = editBaseQty > 0 ? editForm.total_cost / editBaseQty : 0;
+  const editProductOptions =
+    editTarget?.produk && !products.some((p) => p.id === editTarget.produk!.id)
+      ? [
+          ...products,
+          {
+            id: editTarget.produk.id,
+            nama_produk: editTarget.produk.nama_produk,
+            conversion_ratio: editTarget.produk.conversion_ratio ?? 1,
+          },
+        ]
+      : products;
+  const editUnitOptions = Array.from(
+    new Set([
+      ...satuanOptions.map((s) => s.nama),
+      ...(editForm.supplied_unit ? [editForm.supplied_unit] : []),
+    ])
+  );
 
   const filteredData = useMemo(() => {
     let result = [...initialHistory];
@@ -298,16 +375,13 @@ export default function StockInHistoryClient({
 
   const handleExportPDF = async () => {
     const headers = [
-      "Tanggal Supplier",
-      "Tanggal Beli",
-      "Jatuh Tempo",
+      "Tanggal",
       "Nota Supplier",
-      "Nomor Pembelian",
+      "No. Pembelian",
       "Produk",
-      "Base Qty",
+      "Qty",
       ...(isOwner ? ["HPP/Pcs"] : []),
       "Total Biaya",
-      "Jenis",
       "Status",
     ];
 
@@ -323,38 +397,60 @@ export default function StockInHistoryClient({
       a[0].localeCompare(b[0], "id", { sensitivity: "base" })
     );
 
+    // Urutkan tiap grup dari tanggal terlama ke terbaru agar saldo berjalan naik
+    for (const [, items] of sortedGroups) {
+      items.sort((a, b) => new Date(a.tgl_masuk).getTime() - new Date(b.tgl_masuk).getTime());
+    }
+
     const groups = sortedGroups.map(([name, items]) => {
-      const rows = items.map(h => [
-        formatDate(h.tgl_masuk),
-        h.tgl_nota ? formatDate(h.tgl_nota) : "-",
-        h.tgl_jatuh_tempo ? formatDate(h.tgl_jatuh_tempo) : "-",
-        h.no_surat || "",
-        h.no_nota || "",
-        h.produk?.nama_produk || "Produk dihapus",
-        String(h.base_qty_added ?? h.jumlah),
-        ...(isOwner ? [formatIDR(h.base_cost_per_piece ?? h.harga_beli)] : []),
-        formatIDR(h.total_cost ?? h.total),
-        h.jenis_masuk === "BARU" ? "Barang Baru" : "Restock",
-        h.status || "AKTIF",
-      ]);
-      const total = items
-        .filter(h => h.status !== "DIVOID")
-        .reduce((sum, h) => sum + Number(h.total_cost ?? h.total), 0);
+      let total = 0;
+      const rows = items.map(h => {
+        const nilai = h.status !== "DIVOID" ? Number(h.total_cost ?? h.total) : 0;
+        total += nilai;
+        return [
+          formatDate(h.tgl_masuk),
+          h.no_nota || "-",
+          h.no_surat || "-",
+          h.produk?.nama_produk || "Produk dihapus",
+          String(h.base_qty_added ?? h.jumlah),
+          ...(isOwner ? [formatIDR(h.base_cost_per_piece ?? h.harga_beli)] : []),
+          formatIDR(h.total_cost ?? h.total),
+          h.status === "DIVOID" ? "DIVOID" : h.jenis_masuk === "BARU" ? "Barang Baru" : "Restock",
+        ];
+      });
       return {
         title: name,
         rows,
-        summaryLabel: `Total ${name}`,
+        summaryLabel: `Sub-Total ${name}`,
         summaryTotal: formatIDR(total),
       };
     });
 
     const grandTotal = activeData.reduce((sum, h) => sum + Number(h.total_cost ?? h.total), 0);
+    // Lebar kolom (mm) untuk A4 landscape; kolom Produk memakai sisa lebar
+    const totalIdx = headers.indexOf("Total Biaya");
+    const columnWidths: Record<number, number> = { 0: 23, 1: 30, 2: 32, 4: 16, [totalIdx]: 34, [totalIdx + 1]: 24 };
+    const columnAlign: Record<number, "left" | "center" | "right"> = {
+      0: "center",
+      4: "right",
+      ...(isOwner ? { [totalIdx - 1]: "right" as const } : {}),
+      [totalIdx]: "right",
+      [totalIdx + 1]: "center",
+    };
+
     await exportGroupedToPDF(
-      `Riwayat_Stok_Masuk_${new Date().toISOString().split("T")[0]}`,
-      "Riwayat Stok Masuk",
+      `Riwayat_Pembelian_${new Date().toISOString().split("T")[0]}`,
+      "Riwayat Barang Masuk",
       headers,
       groups,
-      { grandTotalLabel: "Total Keseluruhan", grandTotal: formatIDR(grandTotal) }
+      {
+        grandTotalLabel: "Total Keseluruhan",
+        grandTotal: formatIDR(grandTotal),
+        columnWidths,
+        columnAlign,
+        subtitle: `Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+        footer: `${filteredData.length} transaksi`,
+      }
     );
   };
 
@@ -495,18 +591,20 @@ export default function StockInHistoryClient({
                     </a>
                   </Button>
                 </Tooltip>
-                <Tooltip label="Edit data barang masuk">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Edit"
-                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    disabled={isPending}
-                    onClick={() => handleOpenEdit(h)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                </Tooltip>
+                {isOwner && (
+                  <Tooltip label="Edit data barang masuk">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Edit"
+                      className="h-8 w-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
+                      disabled={isPending}
+                      onClick={() => handleOpenEdit(h)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  </Tooltip>
+                )}
                 {canVoid && (
                   <Tooltip label="Batalkan barang masuk">
                     <Button
@@ -598,63 +696,151 @@ export default function StockInHistoryClient({
 
       {/* Edit Dialog */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => { if (!open) setEditTarget(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Barang Masuk</DialogTitle>
-            <DialogDescription>
-              Hanya bisa mengubah detail ringan. Qty, harga, produk, dan supplier tidak dapat diedit — lakukan pembatalan lalu input ulang.
+        <DialogContent className="w-[96vw] sm:max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl p-6 sm:p-8 gap-6 text-base">
+          <DialogHeader className="gap-2 pr-10">
+            <DialogTitle className="text-2xl font-semibold">Edit Barang Masuk</DialogTitle>
+            <DialogDescription className="text-base leading-relaxed">
+              Ubah data barang masuk. Stok gudang, HPP/AVCO, dan riwayat dihitung ulang otomatis.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="edit-tgl">Tanggal Supplier <span className="text-destructive">*</span></Label>
-              <Input
-                id="edit-tgl"
-                type="date"
-                value={editForm.tgl_masuk}
-                onChange={(e) => setEditForm((f) => ({ ...f, tgl_masuk: e.target.value }))}
-                disabled={pendingAction === "edit"}
-              />
+          <div className="space-y-5 py-2 [&_label]:text-base [&_label]:font-medium [&_input]:h-12 [&_input]:text-base [&_select]:h-12 [&_select]:text-base [&_textarea]:text-base">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-supplier">Supplier</Label>
+                <select
+                  id="edit-supplier"
+                  value={editForm.id_supplier}
+                  onChange={(e) => setEditForm((f) => ({ ...f, id_supplier: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                  className="flex h-9 w-full rounded-[6px] border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50"
+                >
+                  <option value="">Umum (tanpa supplier)</option>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={String(s.id)}>{s.nama_supplier}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-produk">Produk <span className="text-destructive">*</span></Label>
+                <select
+                  id="edit-produk"
+                  value={editForm.id_produk}
+                  onChange={(e) => setEditForm((f) => ({ ...f, id_produk: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                  className="flex h-9 w-full rounded-[6px] border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50"
+                >
+                  <option value="">Pilih produk</option>
+                  {editProductOptions.map((p) => (
+                    <option key={p.id} value={String(p.id)}>{p.nama_produk}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-tgl-nota">Tanggal Beli</Label>
-              <Input
-                id="edit-tgl-nota"
-                type="date"
-                value={editForm.tgl_nota}
-                onChange={(e) => setEditForm((f) => ({ ...f, tgl_nota: e.target.value }))}
-                disabled={pendingAction === "edit"}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-qty">Qty Suplai <span className="text-destructive">*</span></Label>
+                <Input
+                  id="edit-qty"
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={editForm.supplied_qty}
+                  onChange={(e) => setEditForm((f) => ({ ...f, supplied_qty: Number(e.target.value) }))}
+                  disabled={pendingAction === "edit"}
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-unit">Satuan Suplai <span className="text-destructive">*</span></Label>
+                <select
+                  id="edit-unit"
+                  value={editForm.supplied_unit}
+                  onChange={(e) => setEditForm((f) => ({ ...f, supplied_unit: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                  className="flex h-9 w-full rounded-[6px] border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50"
+                >
+                  <option value="">Pilih satuan</option>
+                  {editUnitOptions.map((nama) => (
+                    <option key={nama} value={nama}>{nama}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-tempo">Tanggal Jatuh Tempo</Label>
-              <Input
-                id="edit-tempo"
-                type="date"
-                value={editForm.tgl_jatuh_tempo}
-                onChange={(e) => setEditForm((f) => ({ ...f, tgl_jatuh_tempo: e.target.value }))}
-                disabled={pendingAction === "edit"}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-total">Total Harga <span className="text-destructive">*</span></Label>
+                <RupiahInput
+                  id="edit-total"
+                  allowDecimal
+                  value={editForm.total_cost}
+                  onValueChange={(raw) => setEditForm((f) => ({ ...f, total_cost: raw === "" ? 0 : Number(raw) }))}
+                  disabled={pendingAction === "edit"}
+                  className="tabular-nums font-medium"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>HPP / Pcs (otomatis)</Label>
+                <div className="flex h-12 items-center rounded-[6px] border border-border/60 bg-muted/40 px-3 text-base tabular-nums">
+                  {editHpp > 0 ? formatIDR(Math.round(editHpp)) : "-"}
+                  <span className="ml-auto text-sm text-muted-foreground">
+                    {editBaseQty > 0 ? `${editBaseQty} pcs` : "0 pcs"}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-no">Nota Supplier</Label>
-              <Input
-                id="edit-no"
-                placeholder="Opsional"
-                value={editForm.no_surat}
-                onChange={(e) => setEditForm((f) => ({ ...f, no_surat: e.target.value }))}
-                disabled={pendingAction === "edit"}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-tgl">Tanggal Supplier <span className="text-destructive">*</span></Label>
+                <Input
+                  id="edit-tgl"
+                  type="date"
+                  value={editForm.tgl_masuk}
+                  onChange={(e) => setEditForm((f) => ({ ...f, tgl_masuk: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-tgl-nota">Tanggal Beli</Label>
+                <Input
+                  id="edit-tgl-nota"
+                  type="date"
+                  value={editForm.tgl_nota}
+                  onChange={(e) => setEditForm((f) => ({ ...f, tgl_nota: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-tempo">Tanggal Jatuh Tempo</Label>
+                <Input
+                  id="edit-tempo"
+                  type="date"
+                  value={editForm.tgl_jatuh_tempo}
+                  onChange={(e) => setEditForm((f) => ({ ...f, tgl_jatuh_tempo: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-no-nota">Nomor Pembelian</Label>
-              <Input
-                id="edit-no-nota"
-                placeholder="Opsional"
-                value={editForm.no_nota}
-                onChange={(e) => setEditForm((f) => ({ ...f, no_nota: e.target.value }))}
-                disabled={pendingAction === "edit"}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-no">Nota Supplier</Label>
+                <Input
+                  id="edit-no"
+                  placeholder="Opsional"
+                  value={editForm.no_surat}
+                  onChange={(e) => setEditForm((f) => ({ ...f, no_surat: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-no-nota">Nomor Pembelian</Label>
+                <Input
+                  id="edit-no-nota"
+                  placeholder="Opsional"
+                  value={editForm.no_nota}
+                  onChange={(e) => setEditForm((f) => ({ ...f, no_nota: e.target.value }))}
+                  disabled={pendingAction === "edit"}
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="edit-ket">Keterangan</Label>
@@ -675,18 +861,24 @@ export default function StockInHistoryClient({
               </div>
             )}
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-3 pt-2 [&_button]:h-12 [&_button]:px-8 [&_button]:text-base">
             <Button
               variant="outline"
-              className="rounded-full px-6 bg-background"
+              className="rounded-full bg-background"
               disabled={pendingAction === "edit"}
               onClick={() => setEditTarget(null)}
             >
               Batal
             </Button>
             <Button
-              className="rounded-full px-6"
-              disabled={pendingAction === "edit" || !editForm.tgl_masuk}
+              className="rounded-full"
+              disabled={
+                pendingAction === "edit" ||
+                !editForm.tgl_masuk ||
+                !editForm.id_produk ||
+                !editForm.supplied_qty ||
+                !editForm.supplied_unit
+              }
               onClick={handleConfirmEdit}
             >
               {pendingAction === "edit" && (

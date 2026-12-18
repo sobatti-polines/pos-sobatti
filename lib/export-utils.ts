@@ -206,11 +206,20 @@ export interface GroupedPDFExportOptions extends PDFExportOptions {
   grandTotal?: string;
   /** Nama kolom yang menerima nilai total (default: "Total Biaya") */
   totalColumnHeader?: string;
+  /** Posisi teks judul grup (default: "left") */
+  groupHeaderAlign?: "left" | "center";
+  /** Lebar kolom per index (mm), sisanya auto */
+  columnWidths?: Record<number, number>;
+  /** Perataan kolom per index */
+  columnAlign?: Record<number, "left" | "center" | "right">;
+  /** Orientasi halaman (default: landscape) */
+  orientation?: "portrait" | "landscape";
 }
 
 /**
- * Export PDF dengan tabel yang dipisah per grup (mis. per supplier).
- * Setiap grup punya baris judul, baris data, dan baris total grup.
+ * Export PDF laporan bergaya buku besar: dikelompokkan per grup (mis. supplier),
+ * tiap grup punya header kotak, baris data, sub-total, dan total keseluruhan.
+ * Default A4 landscape dengan garis tipis agar mudah dibaca.
  */
 export const exportGroupedToPDF = async (
   filename: string,
@@ -223,56 +232,134 @@ export const exportGroupedToPDF = async (
     import("jspdf"),
     import("jspdf-autotable"),
   ]);
-  const doc = new jsPDF();
+  const orientation = options?.orientation ?? "landscape";
+  const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
+  const pw = doc.internal.pageSize.getWidth();
+  const ph = doc.internal.pageSize.getHeight();
+  const mx = 10;
 
+  // Kop laporan
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text(title, 14, 15);
-  doc.setFontSize(10);
-  const subtitle = options?.subtitle ?? `Dicetak: ${new Date().toLocaleDateString("id-ID")} ${new Date().toLocaleTimeString("id-ID")}`;
-  doc.text(subtitle, 14, 22);
+  doc.setTextColor(25, 25, 25);
+  doc.text(title.toUpperCase(), mx, 14);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(90, 90, 95);
+  const subtitle = options?.subtitle ?? `Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })} ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
+  doc.text(subtitle, pw - mx, 14, { align: "right" });
+
+  doc.setDrawColor(60, 60, 65);
+  doc.setLineWidth(0.4);
+  doc.line(mx, 18, pw - mx, 18);
 
   const totalCol = Math.max(0, headers.indexOf(options?.totalColumnHeader ?? "Total Biaya"));
+  const colCount = headers.length;
+  const align = options?.columnAlign ?? {};
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const body: any[] = [];
-  const summaryRow = (label: string, total: string) => {
+
+  const summaryRow = (label: string, total: string, grand = false) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cells: any[] = [];
+    const labelStyle = grand
+      ? { halign: "right" as const, fontStyle: "bold" as const, fillColor: [45, 55, 72], textColor: [255, 255, 255], fontSize: 8.5 }
+      : { halign: "right" as const, fontStyle: "bold" as const };
+    const totalStyle = grand
+      ? { halign: "right" as const, fontStyle: "bold" as const, fillColor: [45, 55, 72], textColor: [255, 255, 255], fontSize: 8.5 }
+      : { halign: "right" as const, fontStyle: "bold" as const };
+
     if (totalCol > 0) {
-      cells.push({ content: label, colSpan: totalCol, styles: { halign: "right", fontStyle: "bold" } });
+      cells.push({ content: label, colSpan: totalCol, styles: labelStyle });
+    } else {
+      cells.push({ content: label, styles: labelStyle });
     }
-    cells.push({ content: total, styles: { halign: "right", fontStyle: "bold" } });
-    for (let i = totalCol + 1; i < headers.length; i++) cells.push("");
+    cells.push({ content: total, styles: totalStyle });
+    for (let i = totalCol + 1; i < colCount; i++) {
+      cells.push({ content: "", styles: grand ? { fillColor: [45, 55, 72] } : {} });
+    }
     return cells;
   };
 
   for (const group of groups) {
     body.push([{
-      content: `Supplier: ${group.title}`,
-      colSpan: headers.length,
-      styles: { fillColor: [230, 236, 245], fontStyle: "bold", textColor: [30, 30, 30] },
+      content: group.title.toUpperCase(),
+      colSpan: colCount,
+      styles: {
+        fillColor: [232, 236, 241],
+        textColor: [25, 25, 25],
+        fontStyle: "bold",
+        fontSize: 8.5,
+        halign: options?.groupHeaderAlign ?? "left",
+        cellPadding: { top: 2.4, bottom: 2.4, left: 2.5, right: 2.5 },
+      },
     }]);
-    for (const row of group.rows) body.push(row);
+    for (const row of group.rows) {
+      body.push(row.map((cell, idx) => ({
+        content: cell,
+        styles: align[idx] ? { halign: align[idx] } : {},
+      })));
+    }
     body.push(summaryRow(group.summaryLabel, group.summaryTotal));
   }
   if (options?.grandTotal != null) {
-    body.push(summaryRow(options.grandTotalLabel ?? "Total Keseluruhan", options.grandTotal));
+    body.push(summaryRow(options.grandTotalLabel ?? "Total Keseluruhan", options.grandTotal, true));
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const columnStyles: Record<number, any> = {};
+  for (let i = 0; i < colCount; i++) {
+    const w = options?.columnWidths?.[i];
+    if (w != null) columnStyles[i] = { cellWidth: w };
   }
 
   autoTable(doc, {
     head: [headers],
     body,
-    startY: 28,
-    styles: { fontSize: 8 },
-    headStyles: { fillColor: [41, 128, 185] },
+    startY: 23,
+    margin: { left: mx, right: mx, top: 23, bottom: 14 },
+    theme: "plain",
+    showHead: "everyPage",
+    styles: {
+      font: "helvetica",
+      fontSize: 7.5,
+      cellPadding: { top: 1.7, bottom: 1.7, left: 2, right: 2 },
+      valign: "middle",
+      textColor: [35, 35, 35],
+      overflow: "linebreak",
+      lineColor: [205, 210, 216],
+      lineWidth: { top: 0, right: 0, bottom: 0.15, left: 0 },
+    },
+    headStyles: {
+      fillColor: [242, 244, 247],
+      textColor: [25, 25, 25],
+      fontStyle: "bold",
+      fontSize: 7.5,
+      lineColor: [120, 125, 130],
+      lineWidth: { top: 0.2, right: 0, bottom: 0.35, left: 0 },
+      cellPadding: { top: 2, bottom: 2, left: 2, right: 2 },
+    },
+    columnStyles,
     didDrawPage() {
-      if (options?.footer) {
-        const pageHeight = doc.internal.pageSize.getHeight();
-        doc.setFontSize(8);
-        doc.setTextColor(100, 100, 100);
-        doc.text(options.footer, 14, pageHeight - 10);
-      }
+      // garis atas tabel di tiap halaman
+      doc.setDrawColor(60, 60, 65);
+      doc.setLineWidth(0.2);
+      doc.line(mx, 21, pw - mx, 21);
     },
   });
+
+  // Footer: teks opsional + nomor halaman
+  const totalPages = doc.getNumberOfPages();
+  for (let page = 1; page <= totalPages; page++) {
+    doc.setPage(page);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(110, 110, 115);
+    if (options?.footer) doc.text(options.footer, mx, ph - 8);
+    doc.text(`Halaman ${page} dari ${totalPages}`, pw - mx, ph - 8, { align: "right" });
+  }
 
   doc.save(`${filename}.pdf`);
 };

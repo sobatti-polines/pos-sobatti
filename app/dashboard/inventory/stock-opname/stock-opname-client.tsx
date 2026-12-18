@@ -591,6 +591,135 @@ function Step2({
     setDirty(false);
   };
 
+  const buildPayload = (list: Step2Item[]) =>
+    list
+      .filter((i) => i.id_produk > 0)
+      .map((i) => ({
+        id_produk: i.id_produk,
+        stok_fisik: i.stok_fisik,
+        stok_fisik_gudang: i.stok_fisik_gudang,
+        klasifikasi: i.klasifikasi || null,
+        keterangan: i.keterangan,
+      }));
+
+  const validasiLokal = (validItems: Step2Item[]): string | null => {
+    if (validItems.length === 0) return "Tidak ada produk yang dipilih";
+    const seen = new Set<number>();
+    for (const it of validItems) {
+      if (seen.has(it.id_produk)) return "Ada produk yang sama lebih dari satu baris";
+      seen.add(it.id_produk);
+      if (!Number.isFinite(it.stok_fisik) || it.stok_fisik < 0) return "Fisik Display tidak boleh negatif";
+      if (!Number.isFinite(it.stok_fisik_gudang) || it.stok_fisik_gudang < 0) return "Fisik Gudang tidak boleh negatif";
+    }
+    return null;
+  };
+
+  // ---- Auto-save ----
+  // Simpan otomatis 2 detik setelah user berhenti mengetik, plus cadangan
+  // tiap 15 detik selama masih ada perubahan yang belum tersimpan.
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+  const inFlightRef = useRef(false);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [autoSaveState, setAutoSaveState] = useState<{
+    status: "idle" | "saving" | "saved" | "error";
+    at?: string;
+    message?: string;
+  }>({ status: "idle" });
+
+  const mergeServerItems = useCallback((serverItems: Step2Item[]) => {
+    setItems((prev) => {
+      const serverMap = new Map(serverItems.map((s) => [s.id_produk, s]));
+      const localIds = new Set(prev.filter((i) => i.id_produk > 0).map((i) => i.id_produk));
+      const updated = prev.map((it) => {
+        if (it.id_produk <= 0) return it;
+        const srv = serverMap.get(it.id_produk);
+        return srv ? { ...it, id: srv.id ?? it.id } : it;
+      });
+      const extra = serverItems.filter((s) => !localIds.has(s.id_produk));
+      return [...updated, ...extra];
+    });
+  }, [setItems]);
+
+  const autoSave = useCallback(async () => {
+    if (inFlightRef.current) return;
+    if (!dirtyRef.current) return;
+    const snapshot = itemsRef.current;
+    const validItems = snapshot.filter((i) => i.id_produk > 0);
+    if (validItems.length === 0) return;
+    const errLokal = validasiLokal(validItems);
+    if (errLokal) {
+      setAutoSaveState({ status: "error", message: errLokal });
+      return;
+    }
+    inFlightRef.current = true;
+    setAutoSaveState({ status: "saving" });
+    try {
+      const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(snapshot) });
+      if (res?.error) {
+        setAutoSaveState({ status: "error", message: res.error });
+        return;
+      }
+      if ("items" in res && Array.isArray(res.items)) {
+        const merged = res.items as Step2Item[];
+        if (merged.length > 0) mergeServerItems(merged);
+      }
+      const unchanged = itemsRef.current === snapshot;
+      if (unchanged) {
+        setDirty(false);
+        dirtyRef.current = false;
+      }
+      setAutoSaveState({
+        status: "saved",
+        at: new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Asia/Jakarta",
+        }),
+      });
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [sesi.id, mergeServerItems]);
+
+  // Debounce: simpan 2 detik setelah perubahan terakhir.
+  useEffect(() => {
+    if (!dirty) return;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(() => {
+      void autoSave();
+    }, 2000);
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [items, dirty, autoSave]);
+
+  // Cadangan: cek tiap 15 detik jika masih ada perubahan belum tersimpan.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (dirtyRef.current && !inFlightRef.current) void autoSave();
+    }, 15000);
+    return () => clearInterval(id);
+  }, [autoSave]);
+
+  // Peringatkan sebelum menutup tab bila masih ada perubahan belum tersimpan.
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, []);
+
   const handleProductSelect = useCallback(
     (idx: number, product: Product) => {
       setServerError("");
@@ -666,42 +795,24 @@ function Step2({
     setLoading(false);
   };
 
-  const buildPayload = (list: Step2Item[]) =>
-    list
-      .filter((i) => i.id_produk > 0)
-      .map((i) => ({
-        id_produk: i.id_produk,
-        stok_fisik: i.stok_fisik,
-        stok_fisik_gudang: i.stok_fisik_gudang,
-        klasifikasi: i.klasifikasi || null,
-        keterangan: i.keterangan,
-      }));
-
-  const validasiLokal = (validItems: Step2Item[]): string | null => {
-    if (validItems.length === 0) return "Tidak ada produk yang dipilih";
-    const seen = new Set<number>();
-    for (const it of validItems) {
-      if (seen.has(it.id_produk)) return "Ada produk yang sama lebih dari satu baris";
-      seen.add(it.id_produk);
-      if (!Number.isFinite(it.stok_fisik) || it.stok_fisik < 0) return "Fisik Display tidak boleh negatif";
-      if (!Number.isFinite(it.stok_fisik_gudang) || it.stok_fisik_gudang < 0) return "Fisik Gudang tidak boleh negatif";
-    }
-    return null;
-  };
-
   const handleSaveDraft = async () => {
     setSaving(true);
     setServerError("");
+    inFlightRef.current = true;
+    setAutoSaveState({ status: "saving" });
     const validItems = items.filter((i) => i.id_produk > 0);
     const errLokal = validasiLokal(validItems);
     if (errLokal) {
       setServerError(errLokal);
+      setAutoSaveState({ status: "error", message: errLokal });
       setSaving(false);
+      inFlightRef.current = false;
       return;
     }
     const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
     if (res?.error) {
       setServerError(res.error);
+      setAutoSaveState({ status: "error", message: res.error });
     } else {
       // Sinkron otomatis: gabungan produk semua akun di sesi ini.
       if ("items" in res && Array.isArray(res.items)) {
@@ -709,20 +820,32 @@ function Step2({
         setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
       }
       setDirty(false);
+      dirtyRef.current = false;
       setSuccess(true);
+      setAutoSaveState({
+        status: "saved",
+        at: new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Asia/Jakarta",
+        }),
+      });
       setTimeout(() => setSuccess(false), 2000);
     }
+    inFlightRef.current = false;
     setSaving(false);
   };
 
   const handleReview = async () => {
     setSaving(true);
     setServerError("");
+    inFlightRef.current = true;
     const validItems = items.filter((i) => i.id_produk > 0);
     const errLokal = validasiLokal(validItems);
     if (errLokal) {
       setServerError(errLokal);
       setSaving(false);
+      inFlightRef.current = false;
       return;
     }
     // Wajib simpan dulu: apply di server membaca data dari database, bukan dari layar.
@@ -730,6 +853,7 @@ function Step2({
     if (res?.error) {
       setServerError(res.error);
       setSaving(false);
+      inFlightRef.current = false;
       return;
     }
     // Gabungkan produk dari akun lain sebelum masuk review.
@@ -738,6 +862,8 @@ function Step2({
       setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
     }
     setDirty(false);
+    dirtyRef.current = false;
+    inFlightRef.current = false;
     setSaving(false);
     onReview();
   };
@@ -1031,8 +1157,22 @@ function Step2({
       )}
       {dirty && (
         <div className="shrink-0 flex items-center gap-2 px-6 py-2 bg-amber-50 text-amber-700 text-xs border-b border-border">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          Ada perubahan belum disimpan. Klik Simpan Draft atau Review &amp; Terapkan.
+          {autoSaveState.status === "saving" ? (
+            <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+          ) : (
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          )}
+          {autoSaveState.status === "saving"
+            ? "Menyimpan otomatis..."
+            : autoSaveState.status === "error"
+            ? `Belum tersimpan otomatis: ${autoSaveState.message || "terjadi kesalahan"}`
+            : "Perubahan akan disimpan otomatis..."}
+        </div>
+      )}
+      {!dirty && autoSaveState.status === "saved" && (
+        <div className="shrink-0 flex items-center gap-2 px-6 py-2 bg-emerald-50 text-emerald-700 text-xs border-b border-border">
+          <Check className="w-3.5 h-3.5 shrink-0" />
+          Tersimpan otomatis pukul {autoSaveState.at}
         </div>
       )}
 
