@@ -12,10 +12,24 @@ export async function POST(request: Request) {
     id_metode_bayar,
     diskon_persen,
     bayar,
+    tgl_transaksi,
   } = await request.json();
 
   if (!items || items.length === 0) {
     return NextResponse.json({ error: "Keranjang kosong. Tambahkan produk terlebih dahulu." }, { status: 400 });
+  }
+
+  // Tanggal transaksi opsional (untuk input susulan). Tidak dikirim = pakai
+  // waktu server sekarang. Masa depan ditolak dengan toleransi 5 menit.
+  let tglTransaksi: string | null = null;
+  if (tgl_transaksi !== undefined && tgl_transaksi !== null && tgl_transaksi !== "") {
+    if (typeof tgl_transaksi !== "string" || Number.isNaN(new Date(tgl_transaksi).getTime())) {
+      return NextResponse.json({ error: "Tanggal transaksi tidak valid" }, { status: 400 });
+    }
+    if (new Date(tgl_transaksi).getTime() > Date.now() + 5 * 60 * 1000) {
+      return NextResponse.json({ error: "Tanggal transaksi tidak boleh di masa depan" }, { status: 400 });
+    }
+    tglTransaksi = tgl_transaksi;
   }
 
   const {
@@ -100,6 +114,9 @@ export async function POST(request: Request) {
     p_bayar: bayar ?? 0,
     p_pajak_persen: pajak_persen,
     p_is_dp: isDP,
+    // Hanya kirim saat diisi, agar transaksi normal tetap kompatibel
+    // dengan RPC lama sebelum migration diterapkan.
+    ...(tglTransaksi ? { p_tgl_transaksi: tglTransaksi } : {}),
   });
 
   if (error) {
@@ -113,6 +130,7 @@ export async function POST(request: Request) {
       "Jumlah bayar kurang",
       "tidak ditemukan",
       "Qty tidak valid",
+      "Tanggal transaksi",
     ];
     if (domainErrors.some((d) => msg.includes(d))) {
       return NextResponse.json({ error: msg }, { status: 400 });

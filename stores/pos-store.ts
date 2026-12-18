@@ -93,7 +93,7 @@ interface PosState {
   setSellUnit: (satuanJual: string | null) => void;
   setCustomPrice: (id_produk: number, satuan_jual: string | null, customPrice: number) => void;
 
-  checkout: () => Promise<{ success: boolean; id?: number; no_transaksi?: number }>;
+  checkout: (tglTransaksi?: string) => Promise<{ success: boolean; id?: number; no_transaksi?: number }>;
 }
 
 export const usePosStore = create<PosState>((set, get) => ({
@@ -346,7 +346,7 @@ export const usePosStore = create<PosState>((set, get) => ({
       };
     }),
 
-  checkout: async () => {
+  checkout: async (tglTransaksi?: string) => {
     set({ checkoutLoading: true, checkoutError: null });
     try {
       const state = get();
@@ -368,6 +368,7 @@ export const usePosStore = create<PosState>((set, get) => ({
         id_metode_bayar: state.selectedPayment,
         diskon_persen: 0,
         bayar: numpadAmount || 0,
+        tgl_transaksi: tglTransaksi || undefined,
       };
 
       const res = await fetch("/api/pos/checkout", {

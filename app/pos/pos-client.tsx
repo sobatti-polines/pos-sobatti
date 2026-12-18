@@ -148,6 +148,31 @@ interface ScannedStockProduct {
   satuan?: { nama?: string } | null;
 }
 
+// Nilai input datetime-local untuk waktu sekarang (jam dinding WIB).
+function getWibDateTimeInput(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+function formatTanggalTransaksi(value: string): string {
+  const d = new Date(`${value}:00+07:00`);
+  if (Number.isNaN(d.getTime())) return value;
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(d);
+}
+
 export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
   const router = useRouter();
   const supabase = createClient();
@@ -162,6 +187,8 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
 
   const [editingPriceItem, setEditingPriceItem] = useState<{id_produk: number, satuan_jual: string | null} | null>(null);
   const [editingPriceValue, setEditingPriceValue] = useState<string>("");
+  // Tanggal transaksi (default sekarang, bisa dimundurkan untuk input susulan).
+  const [tglTransaksi, setTglTransaksi] = useState<string>(() => getWibDateTimeInput());
 
 
   const handleLogout = async () => {
@@ -665,9 +692,19 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
   const isBayarKosong = !isDP && numpadAmount <= 0 && cart.length > 0;
 
   const handleCheckout = async () => {
-    const result = await checkout();
+    const nowWib = getWibDateTimeInput();
+    if (!tglTransaksi) {
+      usePosStore.setState({ checkoutError: "Tanggal transaksi wajib diisi" });
+      return;
+    }
+    if (tglTransaksi > nowWib) {
+      usePosStore.setState({ checkoutError: "Tanggal transaksi tidak boleh di masa depan" });
+      return;
+    }
+    const result = await checkout(`${tglTransaksi}:00+07:00`);
     if (result.success && result.id) {
       setNumpadValue("");
+      setTglTransaksi(getWibDateTimeInput());
       let url = `/pos/invoice/${result.id}`;
       const isAutoPrint = metodeCetak === "Direct" ? "&print=auto" : "";
       
@@ -1237,6 +1274,23 @@ export function PosClient({ initialData }: { initialData: PosBootstrapData }) {
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
               </div>
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Tanggal Transaksi</span>
+              </div>
+              <input
+                type="datetime-local"
+                value={tglTransaksi}
+                max={getWibDateTimeInput()}
+                onChange={(e) => setTglTransaksi(e.target.value)}
+                className="flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-[15px] shadow-sm transition-colors outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20"
+              />
+              {tglTransaksi && tglTransaksi.slice(0, 10) < getWibDateTimeInput().slice(0, 10) && (
+                <p className="mt-2 text-xs font-medium text-amber-600">
+                  Transaksi dicatat untuk tanggal {formatTanggalTransaksi(tglTransaksi)}
+                </p>
+              )}
             </div>
           </div>
 

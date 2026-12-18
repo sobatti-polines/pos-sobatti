@@ -533,19 +533,27 @@ function Step2({
   };
 
   const removeItem = async (idx: number) => {
-    setDirty(true);
     setServerError("");
     const target = items[idx];
-    // Baris yang sudah tersimpan dihapus juga di database, agar tidak
-    // muncul lagi saat draft disimpan/dimuat ulang.
-    if (target?.id) {
-      const res = await hapusBarisOpname(target.id);
-      if (res?.error) {
-        setServerError(res.error);
-        return;
+    // Tahan auto-save selama hapus baris agar tidak balapan dengan simpan.
+    hapusBerjalanRef.current = true;
+    try {
+      if (target?.id) {
+        const res = await hapusBarisOpname(target.id);
+        if (res?.error) {
+          setServerError(res.error);
+          return;
+        }
       }
+      const sisa = items.filter((_, i) => i !== idx);
+      const masihAdaProduk = sisa.some((i) => i.id_produk > 0);
+      setItems(sisa);
+      setDirty(masihAdaProduk);
+      dirtyRef.current = masihAdaProduk;
+    } finally {
+      hapusBerjalanRef.current = false;
+      if (dirtyRef.current && !inFlightRef.current) void autoSave();
     }
-    setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateItem = (idx: number, field: keyof Step2Item, value: number | string) => {
@@ -580,15 +588,20 @@ function Step2({
   const hapusSemuaProduk = async () => {
     if (items.filter((i) => i.id_produk > 0).length === 0) return;
     if (!window.confirm("Hapus semua produk dari daftar stok opname ini?")) return;
-    setDirty(true);
     setServerError("");
-    const res = await hapusSemuaBarisOpname(sesi.id);
-    if (res?.error) {
-      setServerError(res.error);
-      return;
+    hapusBerjalanRef.current = true;
+    try {
+      const res = await hapusSemuaBarisOpname(sesi.id);
+      if (res?.error) {
+        setServerError(res.error);
+        return;
+      }
+      setItems([emptyOpnameRow()]);
+      setDirty(false);
+      dirtyRef.current = false;
+    } finally {
+      hapusBerjalanRef.current = false;
     }
-    setItems([emptyOpnameRow()]);
-    setDirty(false);
   };
 
   const buildPayload = (list: Step2Item[]) =>
@@ -626,6 +639,7 @@ function Step2({
     dirtyRef.current = dirty;
   }, [dirty]);
   const inFlightRef = useRef(false);
+  const hapusBerjalanRef = useRef(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [autoSaveState, setAutoSaveState] = useState<{
     status: "idle" | "saving" | "saved" | "error";
@@ -649,6 +663,7 @@ function Step2({
 
   const autoSave = useCallback(async () => {
     if (inFlightRef.current) return;
+    if (hapusBerjalanRef.current) return;
     if (!dirtyRef.current) return;
     const snapshot = itemsRef.current;
     const validItems = snapshot.filter((i) => i.id_produk > 0);
@@ -673,6 +688,7 @@ function Step2({
       const unchanged = itemsRef.current === snapshot;
       if (unchanged) {
         setDirty(false);
+        // eslint-disable-next-line react-hooks/immutability
         dirtyRef.current = false;
       }
       setAutoSaveState({
@@ -682,6 +698,12 @@ function Step2({
           minute: "2-digit",
           timeZone: "Asia/Jakarta",
         }),
+      });
+    } catch (e) {
+      console.error("Auto-save opname error:", e);
+      setAutoSaveState({
+        status: "error",
+        message: "Koneksi terputus. Mencoba lagi otomatis...",
       });
     } finally {
       inFlightRef.current = false;
@@ -693,6 +715,13 @@ function Step2({
     if (!dirty) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = setTimeout(() => {
+      if (inFlightRef.current || hapusBerjalanRef.current) {
+        // Masih ada proses berjalan: coba lagi sebentar lagi.
+        autoSaveTimerRef.current = setTimeout(() => {
+          void autoSave();
+        }, 1500);
+        return;
+      }
       void autoSave();
     }, 2000);
     return () => {
@@ -719,6 +748,18 @@ function Step2({
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, []);
+
+  // HP/tab ditinggal ke aplikasi lain: simpan sekarang juga bila ada perubahan.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && dirtyRef.current && !inFlightRef.current && !hapusBerjalanRef.current) {
+        void autoSave();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [autoSave]);
+
 
   const handleProductSelect = useCallback(
     (idx: number, product: Product) => {
@@ -796,8 +837,13 @@ function Step2({
   };
 
   const handleSaveDraft = async () => {
+    // Tunggu auto-save yang sedang jalan agar tidak dobel simpan.
+    while (inFlightRef.current) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
     setSaving(true);
     setServerError("");
+    // eslint-disable-next-line react-hooks/immutability
     inFlightRef.current = true;
     setAutoSaveState({ status: "saving" });
     const validItems = items.filter((i) => i.id_produk > 0);
@@ -820,6 +866,7 @@ function Step2({
         setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
       }
       setDirty(false);
+      // eslint-disable-next-line react-hooks/immutability
       dirtyRef.current = false;
       setSuccess(true);
       setAutoSaveState({
@@ -837,8 +884,12 @@ function Step2({
   };
 
   const handleReview = async () => {
+    while (inFlightRef.current) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
     setSaving(true);
     setServerError("");
+    // eslint-disable-next-line react-hooks/immutability
     inFlightRef.current = true;
     const validItems = items.filter((i) => i.id_produk > 0);
     const errLokal = validasiLokal(validItems);
@@ -862,6 +913,7 @@ function Step2({
       setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
     }
     setDirty(false);
+    // eslint-disable-next-line react-hooks/immutability
     dirtyRef.current = false;
     inFlightRef.current = false;
     setSaving(false);
