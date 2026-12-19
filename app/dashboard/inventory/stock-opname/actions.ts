@@ -230,7 +230,9 @@ export async function saveOpnameDraft(input: {
 
   if (!rpcError) {
     if (rpcData?.error) return { error: rpcData.error };
-    revalidatePath("/dashboard/inventory/stock-opname");
+    // Jangan revalidate halaman draft yang sedang dibuka: auto-save berjalan
+    // tiap detik dan revalidasi memicu render ulang seluruh katalog produk.
+    revalidatePath("/dashboard/inventory/stock-opname/history");
     const items = await fetchOpnameItems(supabase, input.id_sesi);
     return {
       success: true,
@@ -348,7 +350,7 @@ export async function saveOpnameDraft(input: {
     .update({ total_item: totalItem, total_selisih: totalSelisih, total_nilai: totalNilai })
     .eq("id", input.id_sesi);
 
-  revalidatePath("/dashboard/inventory/stock-opname");
+  revalidatePath("/dashboard/inventory/stock-opname/history");
   const items = await fetchOpnameItems(supabase, input.id_sesi);
   return { success: true, total_item: totalItem, items };
 }

@@ -525,7 +525,7 @@ function Step2({
   }, [items, products, cocokFilterCetak]);
 
   const addItem = () => {
-    setDirty(true);
+    // Baris kosong belum berisi produk, jadi tidak perlu memicu auto-save.
     setItems((prev) => [
       ...prev,
       { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "" },
@@ -550,6 +550,8 @@ function Step2({
       setItems(sisa);
       setDirty(masihAdaProduk);
       dirtyRef.current = masihAdaProduk;
+    } catch {
+      setServerError("Koneksi terputus. Baris belum terhapus, coba lagi.");
     } finally {
       hapusBerjalanRef.current = false;
       if (dirtyRef.current && !inFlightRef.current) void autoSave();
@@ -599,6 +601,13 @@ function Step2({
       setItems([emptyOpnameRow()]);
       setDirty(false);
       dirtyRef.current = false;
+      try {
+        localStorage.removeItem(`opname-draft-${sesi.id}`);
+      } catch {
+        // Abaikan.
+      }
+    } catch {
+      setServerError("Koneksi terputus. Daftar belum terhapus, coba lagi.");
     } finally {
       hapusBerjalanRef.current = false;
     }
@@ -628,7 +637,7 @@ function Step2({
   };
 
   // ---- Auto-save ----
-  // Simpan otomatis 2 detik setelah user berhenti mengetik, plus cadangan
+  // Simpan otomatis 1 detik setelah user berhenti mengetik, plus cadangan
   // tiap 15 detik selama masih ada perubahan yang belum tersimpan.
   const itemsRef = useRef(items);
   useEffect(() => {
@@ -675,12 +684,14 @@ function Step2({
     }
     inFlightRef.current = true;
     setAutoSaveState({ status: "saving" });
+    let savedOk = false;
     try {
       const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(snapshot) });
       if (res?.error) {
         setAutoSaveState({ status: "error", message: res.error });
         return;
       }
+      savedOk = true;
       if ("items" in res && Array.isArray(res.items)) {
         const merged = res.items as Step2Item[];
         if (merged.length > 0) mergeServerItems(merged);
@@ -707,10 +718,18 @@ function Step2({
       });
     } finally {
       inFlightRef.current = false;
+      // Ada perubahan baru saat penyimpanan berjalan: simpan lagi segera
+      // agar input terakhir tidak menunggu interval cadangan 15 detik.
+      if (savedOk && dirtyRef.current) {
+        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = setTimeout(() => {
+          void autoSave();
+        }, 300);
+      }
     }
   }, [sesi.id, mergeServerItems]);
 
-  // Debounce: simpan 2 detik setelah perubahan terakhir.
+  // Debounce: simpan 1 detik setelah perubahan terakhir.
   useEffect(() => {
     if (!dirty) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
@@ -723,11 +742,56 @@ function Step2({
         return;
       }
       void autoSave();
-    }, 2000);
+    }, 1000);
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
   }, [items, dirty, autoSave]);
+
+  // Cadangan lokal: jika tab di-refresh sebelum auto-save selesai, input
+  // dipulihkan dari localStorage dan disimpan ulang ke server.
+  const backupKey = `opname-draft-${sesi.id}`;
+  const [backupChecked, setBackupChecked] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`opname-draft-${sesi.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { items?: Step2Item[] };
+        if (parsed && Array.isArray(parsed.items) && parsed.items.some((i) => i.id_produk > 0)) {
+          setItems(parsed.items);
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setDirty(true);
+          // eslint-disable-next-line react-hooks/immutability
+          dirtyRef.current = true;
+        }
+      }
+    } catch {
+      // Abaikan backup yang rusak.
+    }
+    setBackupChecked(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sesi.id]);
+
+  useEffect(() => {
+    if (!backupChecked) return;
+    if (!dirty) {
+      try {
+        localStorage.removeItem(backupKey);
+      } catch {
+        // Abaikan.
+      }
+      return;
+    }
+    // Tunda penulisan agar mengetik banyak baris tidak terasa berat.
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(backupKey, JSON.stringify({ items, at: Date.now() }));
+      } catch {
+        // localStorage bisa penuh/diblokir; auto-save server tetap jalan.
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [backupChecked, backupKey, items, dirty]);
 
   // Cadangan: cek tiap 15 detik jika masih ada perubahan belum tersimpan.
   useEffect(() => {
@@ -764,13 +828,12 @@ function Step2({
   const handleProductSelect = useCallback(
     (idx: number, product: Product) => {
       setServerError("");
+      if (items.some((it, i) => i !== idx && it.id_produk === product.id)) {
+        setServerError(`Produk "${product.nama_produk}" sudah ada di daftar`);
+        return;
+      }
       setDirty(true);
       setItems((prev) => {
-        const sudahAda = prev.some((it, i) => i !== idx && it.id_produk === product.id);
-        if (sudahAda) {
-          setServerError(`Produk "${product.nama_produk}" sudah ada di daftar`);
-          return prev;
-        }
         return prev.map((item, i) =>
           i === idx
             ? {
@@ -786,54 +849,67 @@ function Step2({
         );
       });
     },
-    [setItems]
+    [items, setItems]
   );
 
   const handleRefresh = async () => {
+    // Tunggu auto-save yang sedang jalan agar tidak balapan.
+    while (inFlightRef.current) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
     setLoading(true);
     setServerError("");
-    // Simpan item dulu agar baris yang sudah diinput masuk ke draft sebelum snapshot dihitung ulang.
-    const validItems = items.filter((i) => i.id_produk > 0);
-    if (validItems.length > 0) {
-      const saveRes = await saveOpnameDraft({
-        id_sesi: sesi.id,
-        items: validItems.map((i) => ({
-          id_produk: i.id_produk,
-          stok_fisik: i.stok_fisik,
-          stok_fisik_gudang: i.stok_fisik_gudang,
-          klasifikasi: i.klasifikasi || null,
-          keterangan: i.keterangan,
-        })),
-      });
-      if (saveRes?.error) {
-        setServerError(saveRes.error);
-        setLoading(false);
-        return;
+    // eslint-disable-next-line react-hooks/immutability
+    inFlightRef.current = true;
+    try {
+      // Simpan item dulu agar baris yang sudah diinput masuk ke draft sebelum snapshot dihitung ulang.
+      const validItems = items.filter((i) => i.id_produk > 0);
+      if (validItems.length > 0) {
+        const saveRes = await saveOpnameDraft({
+          id_sesi: sesi.id,
+          items: validItems.map((i) => ({
+            id_produk: i.id_produk,
+            stok_fisik: i.stok_fisik,
+            stok_fisik_gudang: i.stok_fisik_gudang,
+            klasifikasi: i.klasifikasi || null,
+            keterangan: i.keterangan,
+          })),
+        });
+        if (saveRes?.error) {
+          setServerError(saveRes.error);
+          return;
+        }
+        // Ambil gabungan item sesi dari server (termasuk input akun lain).
+        if ("items" in saveRes && Array.isArray(saveRes.items)) {
+          const merged = saveRes.items as Step2Item[];
+          setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+        }
       }
-      // Ambil gabungan item sesi dari server (termasuk input akun lain).
-      if ("items" in saveRes && Array.isArray(saveRes.items)) {
-        const merged = saveRes.items as Step2Item[];
-        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+      const res = await refreshSnapshot(sesi.id);
+      if (res?.error) {
+        setServerError(res.error);
+      } else {
+        const snaps = res.snapshots ?? {};
+        setItems((prev) =>
+          prev.map((item) => {
+            const s = snaps[String(item.id_produk)];
+            return s
+              ? { ...item, stok_sistem: s.stok, stok_sistem_gudang: s.stok_gudang }
+              : item;
+          })
+        );
+        setDirty(false);
+        // eslint-disable-next-line react-hooks/immutability
+        dirtyRef.current = false;
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 2000);
       }
+    } catch {
+      setServerError("Koneksi terputus. Muat ulang stok gagal, coba lagi.");
+    } finally {
+      inFlightRef.current = false;
+      setLoading(false);
     }
-    const res = await refreshSnapshot(sesi.id);
-    if (res?.error) {
-      setServerError(res.error);
-    } else {
-      const snaps = res.snapshots ?? {};
-      setItems((prev) =>
-        prev.map((item) => {
-          const s = snaps[String(item.id_produk)];
-          return s
-            ? { ...item, stok_sistem: s.stok, stok_sistem_gudang: s.stok_gudang }
-            : item;
-        })
-      );
-      setDirty(false);
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 2000);
-    }
-    setLoading(false);
   };
 
   const handleSaveDraft = async () => {
@@ -846,41 +922,45 @@ function Step2({
     // eslint-disable-next-line react-hooks/immutability
     inFlightRef.current = true;
     setAutoSaveState({ status: "saving" });
-    const validItems = items.filter((i) => i.id_produk > 0);
-    const errLokal = validasiLokal(validItems);
-    if (errLokal) {
-      setServerError(errLokal);
-      setAutoSaveState({ status: "error", message: errLokal });
-      setSaving(false);
-      inFlightRef.current = false;
-      return;
-    }
-    const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
-    if (res?.error) {
-      setServerError(res.error);
-      setAutoSaveState({ status: "error", message: res.error });
-    } else {
-      // Sinkron otomatis: gabungan produk semua akun di sesi ini.
-      if ("items" in res && Array.isArray(res.items)) {
-        const merged = res.items as Step2Item[];
-        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+    try {
+      const validItems = items.filter((i) => i.id_produk > 0);
+      const errLokal = validasiLokal(validItems);
+      if (errLokal) {
+        setServerError(errLokal);
+        setAutoSaveState({ status: "error", message: errLokal });
+        return;
       }
-      setDirty(false);
-      // eslint-disable-next-line react-hooks/immutability
-      dirtyRef.current = false;
-      setSuccess(true);
-      setAutoSaveState({
-        status: "saved",
-        at: new Date().toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Asia/Jakarta",
-        }),
-      });
-      setTimeout(() => setSuccess(false), 2000);
+      const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
+      if (res?.error) {
+        setServerError(res.error);
+        setAutoSaveState({ status: "error", message: res.error });
+      } else {
+        // Sinkron otomatis: gabungan produk semua akun di sesi ini.
+        if ("items" in res && Array.isArray(res.items)) {
+          const merged = res.items as Step2Item[];
+          setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+        }
+        setDirty(false);
+        // eslint-disable-next-line react-hooks/immutability
+        dirtyRef.current = false;
+        setSuccess(true);
+        setAutoSaveState({
+          status: "saved",
+          at: new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Asia/Jakarta",
+          }),
+        });
+        setTimeout(() => setSuccess(false), 2000);
+      }
+    } catch {
+      setServerError("Koneksi terputus. Draft belum tersimpan, coba lagi.");
+      setAutoSaveState({ status: "error", message: "Koneksi terputus" });
+    } finally {
+      inFlightRef.current = false;
+      setSaving(false);
     }
-    inFlightRef.current = false;
-    setSaving(false);
   };
 
   const handleReview = async () => {
@@ -891,44 +971,55 @@ function Step2({
     setServerError("");
     // eslint-disable-next-line react-hooks/immutability
     inFlightRef.current = true;
-    const validItems = items.filter((i) => i.id_produk > 0);
-    const errLokal = validasiLokal(validItems);
-    if (errLokal) {
-      setServerError(errLokal);
-      setSaving(false);
+    try {
+      const validItems = items.filter((i) => i.id_produk > 0);
+      const errLokal = validasiLokal(validItems);
+      if (errLokal) {
+        setServerError(errLokal);
+        return;
+      }
+      // Wajib simpan dulu: apply di server membaca data dari database, bukan dari layar.
+      const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
+      if (res?.error) {
+        setServerError(res.error);
+        return;
+      }
+      // Gabungkan produk dari akun lain sebelum masuk review.
+      if ("items" in res && Array.isArray(res.items)) {
+        const merged = res.items as Step2Item[];
+        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+      }
+      setDirty(false);
+      // eslint-disable-next-line react-hooks/immutability
+      dirtyRef.current = false;
+      onReview();
+    } catch {
+      setServerError("Koneksi terputus. Draft belum tersimpan, coba lagi.");
+    } finally {
       inFlightRef.current = false;
-      return;
-    }
-    // Wajib simpan dulu: apply di server membaca data dari database, bukan dari layar.
-    const res = await saveOpnameDraft({ id_sesi: sesi.id, items: buildPayload(items) });
-    if (res?.error) {
-      setServerError(res.error);
       setSaving(false);
-      inFlightRef.current = false;
-      return;
     }
-    // Gabungkan produk dari akun lain sebelum masuk review.
-    if ("items" in res && Array.isArray(res.items)) {
-      const merged = res.items as Step2Item[];
-      setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
-    }
-    setDirty(false);
-    // eslint-disable-next-line react-hooks/immutability
-    dirtyRef.current = false;
-    inFlightRef.current = false;
-    setSaving(false);
-    onReview();
   };
 
   const handleCancel = async () => {
     setCancelling(true);
     setServerError("");
-    const res = await batalkanOpname(sesi.id);
-    if (res?.error) {
-      setServerError(res.error);
+    try {
+      const res = await batalkanOpname(sesi.id);
+      if (res?.error) {
+        setServerError(res.error);
+      } else {
+        try {
+          localStorage.removeItem(`opname-draft-${sesi.id}`);
+        } catch {
+          // Abaikan.
+        }
+        onCancel();
+      }
+    } catch {
+      setServerError("Koneksi terputus. Sesi belum dibatalkan, coba lagi.");
+    } finally {
       setCancelling(false);
-    } else {
-      onCancel();
     }
   };
 
@@ -1678,12 +1769,14 @@ function Step3({
   products,
   onBack,
   onComplete,
+  onCancel,
 }: {
   sesi: SesiInfo;
   items: Step2Item[];
   products: Product[];
   onBack: () => void;
   onComplete: () => void;
+  onCancel: () => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1740,24 +1833,44 @@ function Step3({
   const handleApply = async () => {
     setLoading(true);
     setError("");
-    const res = await applyOpname(sesi.id);
-    if (res?.error) {
-      setError(res.error);
+    try {
+      const res = await applyOpname(sesi.id);
+      if (res?.error) {
+        setError(res.error);
+      } else {
+        try {
+          localStorage.removeItem(`opname-draft-${sesi.id}`);
+        } catch {
+          // Abaikan.
+        }
+        onComplete();
+      }
+    } catch {
+      setError("Koneksi terputus. Opname belum diterapkan, coba lagi.");
+    } finally {
       setLoading(false);
-    } else {
-      onComplete();
     }
   };
 
   const handleBatalkan = async () => {
     setLoading(true);
     setError("");
-    const res = await batalkanOpname(sesi.id);
-    if (res?.error) {
-      setError(res.error);
+    try {
+      const res = await batalkanOpname(sesi.id);
+      if (res?.error) {
+        setError(res.error);
+      } else {
+        try {
+          localStorage.removeItem(`opname-draft-${sesi.id}`);
+        } catch {
+          // Abaikan.
+        }
+        onCancel();
+      }
+    } catch {
+      setError("Koneksi terputus. Sesi belum dibatalkan, coba lagi.");
+    } finally {
       setLoading(false);
-    } else {
-      onComplete();
     }
   };
 
@@ -2091,6 +2204,13 @@ export default function StockOpnameClient({
       tgl_sesi: data.tgl_sesi,
       keterangan: data.keterangan || null,
     });
+    // Simpan id_sesi di URL agar refresh memuat kembali draft yang sama,
+    // bukan kembali ke form "Mulai Sesi".
+    window.history.replaceState(
+      null,
+      "",
+      `/dashboard/inventory/stock-opname?id_sesi=${res.id}`
+    );
     setItems([
       { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "" },
     ]);
@@ -2147,6 +2267,7 @@ export default function StockOpnameClient({
             products={products}
             onBack={() => setStep(2)}
             onComplete={handleComplete}
+            onCancel={() => setStep(1)}
           />
         )}
         {step === 4 && <CompletedState onReset={handleReset} />}
