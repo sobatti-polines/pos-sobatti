@@ -430,6 +430,7 @@ function Step2({
   const [success, setSuccess] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [autoRemovedCount, setAutoRemovedCount] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [filterMerk, setFilterMerk] = useState("all");
   const [filterArea, setFilterArea] = useState("all");
@@ -656,6 +657,38 @@ function Step2({
     message?: string;
   }>({ status: "idle" });
 
+  const syncMissingFromResult = useCallback((res: unknown) => {
+    if (!res || typeof res !== "object" || !("missing_ids" in res)) return;
+    const ids = (res as { missing_ids?: unknown }).missing_ids;
+    if (!Array.isArray(ids)) return;
+    const missing = ids.map((v) => Number(v)).filter((v) => Number.isFinite(v));
+    if (missing.length === 0) {
+      setAutoRemovedCount(0);
+      return;
+    }
+    const missingSet = new Set(missing);
+    // Produk yang sudah dihapus dari inventory dikeluarkan otomatis dari
+    // daftar opname agar tidak ada baris orphan yang membingungkan.
+    setItems((prev) => {
+      const sisa = prev.filter((it) => !missingSet.has(it.id_produk));
+      return sisa.length > 0 ? sisa : [emptyOpnameRow()];
+    });
+    setAutoRemovedCount(missing.length);
+  }, [setItems]);
+
+  const replaceItemsKeepOrphans = useCallback(
+    (serverItems: Step2Item[]) => {
+      setItems((prev) => {
+        const serverIds = new Set(serverItems.map((s) => s.id_produk));
+        const localOrphans = prev.filter(
+          (it) => it.id_produk > 0 && !serverIds.has(it.id_produk)
+        );
+        return [...serverItems, ...localOrphans];
+      });
+    },
+    [setItems]
+  );
+
   const mergeServerItems = useCallback((serverItems: Step2Item[]) => {
     setItems((prev) => {
       const serverMap = new Map(serverItems.map((s) => [s.id_produk, s]));
@@ -692,6 +725,7 @@ function Step2({
         return;
       }
       savedOk = true;
+      syncMissingFromResult(res);
       if ("items" in res && Array.isArray(res.items)) {
         const merged = res.items as Step2Item[];
         if (merged.length > 0) mergeServerItems(merged);
@@ -727,7 +761,7 @@ function Step2({
         }, 300);
       }
     }
-  }, [sesi.id, mergeServerItems]);
+  }, [sesi.id, mergeServerItems, syncMissingFromResult]);
 
   // Debounce: simpan 1 detik setelah perubahan terakhir.
   useEffect(() => {
@@ -757,12 +791,24 @@ function Step2({
       const raw = localStorage.getItem(`opname-draft-${sesi.id}`);
       if (raw) {
         const parsed = JSON.parse(raw) as { items?: Step2Item[] };
-        if (parsed && Array.isArray(parsed.items) && parsed.items.some((i) => i.id_produk > 0)) {
-          setItems(parsed.items);
+        const rawItems = parsed && Array.isArray(parsed.items) ? parsed.items : [];
+        const backupItems = rawItems.filter(
+          (i) => i.id_produk > 0 && productById.has(i.id_produk)
+        );
+        if (backupItems.length > 0) {
+          setItems((prev) => {
+            const backupIds = new Set(backupItems.map((i) => i.id_produk));
+            const serverOnly = prev.filter(
+              (i) => i.id_produk > 0 && !backupIds.has(i.id_produk)
+            );
+            return [...backupItems, ...serverOnly];
+          });
           // eslint-disable-next-line react-hooks/set-state-in-effect
           setDirty(true);
           // eslint-disable-next-line react-hooks/immutability
           dirtyRef.current = true;
+        } else if (rawItems.some((i) => i.id_produk > 0)) {
+          localStorage.removeItem(`opname-draft-${sesi.id}`);
         }
       }
     } catch {
@@ -879,10 +925,11 @@ function Step2({
           setServerError(saveRes.error);
           return;
         }
+        syncMissingFromResult(saveRes);
         // Ambil gabungan item sesi dari server (termasuk input akun lain).
         if ("items" in saveRes && Array.isArray(saveRes.items)) {
           const merged = saveRes.items as Step2Item[];
-          setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+          if (merged.length > 0) replaceItemsKeepOrphans(merged);
         }
       }
       const res = await refreshSnapshot(sesi.id);
@@ -935,10 +982,11 @@ function Step2({
         setServerError(res.error);
         setAutoSaveState({ status: "error", message: res.error });
       } else {
+        syncMissingFromResult(res);
         // Sinkron otomatis: gabungan produk semua akun di sesi ini.
         if ("items" in res && Array.isArray(res.items)) {
           const merged = res.items as Step2Item[];
-          setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+          if (merged.length > 0) replaceItemsKeepOrphans(merged);
         }
         setDirty(false);
         // eslint-disable-next-line react-hooks/immutability
@@ -984,10 +1032,11 @@ function Step2({
         setServerError(res.error);
         return;
       }
+      syncMissingFromResult(res);
       // Gabungkan produk dari akun lain sebelum masuk review.
       if ("items" in res && Array.isArray(res.items)) {
         const merged = res.items as Step2Item[];
-        setItems(merged.length > 0 ? merged : [emptyOpnameRow()]);
+        if (merged.length > 0) replaceItemsKeepOrphans(merged);
       }
       setDirty(false);
       // eslint-disable-next-line react-hooks/immutability
@@ -1044,7 +1093,7 @@ function Step2({
       .filter((i) => i.id_produk > 0)
       .map((item) => {
         const p = products.find((pp) => pp.id === item.id_produk);
-        const code = p?.sku || p?.barcode || (p ? `#${p.id}` : "");
+        const code = p?.sku || p?.barcode || (p ? `#${p.id}` : `#${item.id_produk}`);
         return [code, item.stok_fisik, item.stok_fisik_gudang, item.keterangan || ""];
       });
     await exportToCSV(`Stok_Opname_${sesi.no_sesi}`, headers, data);
@@ -1296,6 +1345,12 @@ function Step2({
         <div className="shrink-0 flex items-center gap-2 px-6 py-3 bg-emerald-50 text-emerald-700 text-sm border-b border-border">
           <Check className="w-4 h-4 shrink-0" />
           Berhasil disimpan
+        </div>
+      )}
+      {autoRemovedCount > 0 && (
+        <div className="shrink-0 flex items-center gap-2 px-6 py-2 bg-amber-50 text-amber-800 text-xs border-b border-border">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          {autoRemovedCount} produk yang sudah dihapus dari inventory dikeluarkan otomatis dari daftar stok opname.
         </div>
       )}
       {dirty && (

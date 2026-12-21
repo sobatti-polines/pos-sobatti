@@ -211,14 +211,33 @@ export async function saveOpnameDraft(input: {
     }
   }
 
+  // Produk yang sudah dihapus dari inventory jangan menggagalkan simpan
+  // seluruh draft. Baris tersebut dilewati dan id-nya dikembalikan ke client
+  // agar datanya tetap bisa diekspor/dihapus tanpa kehilangan baris lain.
+  const admin = await createAdminClient();
+  const existingIds = new Set<number>();
+  for (let i = 0; i < validItems.length; i += 200) {
+    const chunk = validItems.slice(i, i + 200).map((item) => item.id_produk);
+    const { data } = await admin.from("produk").select("id").in("id", chunk);
+    for (const row of data ?? []) existingIds.add(row.id);
+  }
+  const validProductItems = validItems.filter((item) => existingIds.has(item.id_produk));
+  const missingIds = validItems
+    .filter((item) => !existingIds.has(item.id_produk))
+    .map((item) => item.id_produk);
+
+  if (validProductItems.length === 0) {
+    const items = await fetchOpnameItems(supabase, input.id_sesi);
+    return { success: true, total_item: items.length, items, missing_ids: missingIds };
+  }
+
   // Simpan atomik lewat RPC (satu transaksi). Jika migration RPC belum
   // diterapkan, pakai jalur lama agar fitur tetap jalan.
-  const admin = await createAdminClient();
   const { data: rpcData, error: rpcError } = await admin.rpc(
     "save_stok_opname_draft",
     {
       p_id_sesi: input.id_sesi,
-      p_items: validItems.map((item) => ({
+      p_items: validProductItems.map((item) => ({
         id_produk: item.id_produk,
         stok_fisik: item.stok_fisik,
         stok_fisik_gudang: item.stok_fisik_gudang,
@@ -230,14 +249,21 @@ export async function saveOpnameDraft(input: {
 
   if (!rpcError) {
     if (rpcData?.error) return { error: rpcData.error };
+    // RPC baru juga bisa menemukan produk yang terhapus tepat setelah
+    // pengecekan di atas.
+    const rpcMissing: number[] = Array.isArray(rpcData?.missing_ids)
+      ? rpcData.missing_ids.map((v: unknown) => Number(v)).filter((v: number) => Number.isFinite(v))
+      : [];
+    const allMissing = [...new Set([...missingIds, ...rpcMissing])];
     // Jangan revalidate halaman draft yang sedang dibuka: auto-save berjalan
     // tiap detik dan revalidasi memicu render ulang seluruh katalog produk.
     revalidatePath("/dashboard/inventory/stock-opname/history");
     const items = await fetchOpnameItems(supabase, input.id_sesi);
     return {
       success: true,
-      total_item: rpcData?.total_item ?? validItems.length,
+      total_item: rpcData?.total_item ?? validProductItems.length,
       items,
+      missing_ids: allMissing,
     };
   }
 
@@ -251,7 +277,7 @@ export async function saveOpnameDraft(input: {
   // Fallback bila RPC belum tersedia: upsert per produk, jangan hapus
   // baris produk milik akun lain di sesi yang sama.
   // Fetch current stok & harga_pokok_avco for snapshot
-  const productIds = validItems.map((i) => i.id_produk);
+  const productIds = validProductItems.map((i) => i.id_produk);
   // .in() bisa mengembalikan >1000 baris; ambil bertahap per 200 id.
   const produkRows: Array<{ id: number; stok: number | null; stok_gudang: number | null; harga_pokok_avco: number | null }> = [];
   for (let i = 0; i < productIds.length; i += 200) {
@@ -267,11 +293,6 @@ export async function saveOpnameDraft(input: {
     produkRows.map((p) => [p.id, p])
   );
 
-  for (const id of productIds) {
-    const produk = produkMap.get(id);
-    if (!produk) return { error: "Ada produk yang tidak ditemukan" };
-  }
-
   // Peta baris yang sudah ada agar produk yang sama di-update, bukan diduplikasi.
   const existingRows = await fetchAllRows<{ id: number; id_produk: number }>(supabase, (db, from, to) =>
     db
@@ -284,7 +305,7 @@ export async function saveOpnameDraft(input: {
   const existingByProduk = new Map<number, number>();
   for (const r of existingRows ?? []) existingByProduk.set(r.id_produk, r.id);
 
-  for (const item of validItems) {
+  for (const item of validProductItems) {
     const produk = produkMap.get(item.id_produk);
     const stokSistem = produk?.stok ?? 0;
     const stokSistemGudang = produk?.stok_gudang ?? 0;
@@ -352,7 +373,7 @@ export async function saveOpnameDraft(input: {
 
   revalidatePath("/dashboard/inventory/stock-opname/history");
   const items = await fetchOpnameItems(supabase, input.id_sesi);
-  return { success: true, total_item: totalItem, items };
+  return { success: true, total_item: totalItem, items, missing_ids: missingIds };
 }
 
 /* ------------------------------------------------------------------ */
@@ -568,7 +589,7 @@ export async function hapusBarisOpname(id_baris: number) {
     .eq("id", id_baris)
     .single();
 
-  if (!baris) return { error: "Baris tidak ditemukan" };
+  if (!baris) return { success: true };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sesiStatus = (baris as any).sesi_stok_opname?.status;

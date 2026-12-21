@@ -39,6 +39,33 @@ async function requireProductEditor() {
   return ok;
 }
 
+/** Produk yang masih tercatat di sesi stok opname DRAFT tidak boleh dihapus. */
+async function cekProdukDiOpnameDraft(ids: number[]): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("stok_opname")
+    .select("id_produk, sesi_stok_opname!inner(no_sesi, status)")
+    .in("id_produk", ids)
+    .eq("sesi_stok_opname.status", "DRAFT");
+
+  if (error) {
+    return "Gagal memeriksa referensi stok opname: " + error.message;
+  }
+
+  const noSesi = [
+    ...new Set(
+      (data ?? []).map((r) => {
+        const rel = (r as { sesi_stok_opname?: { no_sesi?: string } }).sesi_stok_opname;
+        return rel?.no_sesi;
+      }).filter((v): v is string => Boolean(v))
+    ),
+  ];
+
+  if (noSesi.length > 0) {
+    return `Produk tidak bisa dihapus karena masih ada di sesi stok opname DRAFT (${noSesi.join(", ")}). Selesaikan atau batalkan sesi opname terlebih dahulu.`;
+  }
+  return null;
+}
+
 export type BulkPriceProductType = "ALL" | "MASTER" | "PAKET";
 export type BulkPriceDirection = "NAIK" | "TURUN";
 
@@ -382,6 +409,9 @@ export async function deleteProduct(id: number) {
   const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
 
+  const draftRefError = await cekProdukDiOpnameDraft([id]);
+  if (draftRefError) return { error: draftRefError };
+
   const supabase = await createClient();
 
   const { data: oldProduct } = await supabase
@@ -432,6 +462,9 @@ export async function deleteProduct(id: number) {
 export async function forceDeleteProduct(id: number) {
   const ok = await requireProductEditor();
   if (!ok) return { error: "Unauthorized" };
+
+  const draftRefError = await cekProdukDiOpnameDraft([id]);
+  if (draftRefError) return { error: draftRefError };
 
   const supabase = await createClient();
 
@@ -524,6 +557,9 @@ export async function deleteProducts(ids: number[]) {
 
   const uniqueIds = [...new Set(ids)];
   if (uniqueIds.length === 0) return { error: "Tidak ada produk yang dipilih" };
+
+  const draftRefError = await cekProdukDiOpnameDraft(uniqueIds);
+  if (draftRefError) return { error: draftRefError };
 
   const supabase = await createClient();
 
