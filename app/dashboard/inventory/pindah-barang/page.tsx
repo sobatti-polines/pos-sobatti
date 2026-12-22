@@ -37,9 +37,9 @@ export default async function PindahBarangPage() {
     fetchAllRows(supabase, (db, from, to) =>
       db
         .from("produk")
-        .select("id, nama_produk, sku, stok, stok_gudang, jual_satuan, conversion_ratio")
-        .eq("hitung_stok", true)
+        .select("id, nama_produk, sku, barcode, hitung_stok, stok, stok_gudang, jual_satuan, conversion_ratio")
         .order("nama_produk")
+        .order("id")
         .range(from, to)
     ),
     supabase
@@ -54,6 +54,7 @@ export default async function PindahBarangPage() {
       )
       .order("tgl_perpindahan", { ascending: false })
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(500),
   ]);
 
@@ -62,13 +63,18 @@ export default async function PindahBarangPage() {
 
   let details: PerpindahanDetailRow[] = [];
   if (headIds.length > 0) {
-    const { data: detailRows } = await supabase
-      .from("detail_perpindahan_barang")
-      .select(
-        "id, id_perpindahan, id_produk, qty_input, satuan_input, conversion_ratio, qty_base, keterangan, produk(nama_produk, sku)"
-      )
-      .in("id_perpindahan", headIds);
-    details = (detailRows ?? []) as unknown as PerpindahanDetailRow[];
+    // fetchAllRows: detail bisa lebih dari 1000 baris (batas per request PostgREST).
+    // Tanpa ini, baris barang lama hilang dari riwayat dan tidak ketemu saat dicari.
+    details = await fetchAllRows<PerpindahanDetailRow>(supabase, (db, from, to) =>
+      db
+        .from("detail_perpindahan_barang")
+        .select(
+          "id, id_perpindahan, id_produk, qty_input, satuan_input, conversion_ratio, qty_base, keterangan, produk(nama_produk, sku)"
+        )
+        .in("id_perpindahan", headIds)
+        .order("id")
+        .range(from, to)
+    );
   }
 
   const penggunaMap = new Map<number, PenggunaRow>();

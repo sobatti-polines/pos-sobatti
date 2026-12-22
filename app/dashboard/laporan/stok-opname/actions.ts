@@ -2,6 +2,13 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { isOwnerLike } from "@/lib/roles";
+
+const EMPTY_LAPORAN: LaporanStokOpnameData = {
+  sesiList: [],
+  summary: { totalSesi: 0, totalItem: 0, totalSelisih: 0, totalDefisit: 0, totalSurplus: 0, shrinkageRate: 0 },
+  bulanan: [],
+};
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                               */
@@ -51,6 +58,22 @@ export async function fetchLaporanStokOpname(filters: {
 }): Promise<LaporanStokOpnameData> {
   const supabase = await createClient();
 
+  // Guard server-side: laporan opname hanya untuk OWNER/DEV aktif.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return EMPTY_LAPORAN;
+
+  const username = user.email?.split("@")[0] ?? "";
+  const { data: pengguna } = await supabase
+    .from("pengguna")
+    .select("level, aktif")
+    .eq("username", username)
+    .single();
+  if (!pengguna || pengguna.aktif === false || !isOwnerLike(pengguna.level)) {
+    return EMPTY_LAPORAN;
+  }
+
   let query = supabase
     .from("sesi_stok_opname")
     .select(`
@@ -94,11 +117,7 @@ export async function fetchLaporanStokOpname(filters: {
   });
 
   if (rawSesi == null) {
-    return {
-      sesiList: [],
-      summary: { totalSesi: 0, totalItem: 0, totalSelisih: 0, totalDefisit: 0, totalSurplus: 0, shrinkageRate: 0 },
-      bulanan: [],
-    };
+    return EMPTY_LAPORAN;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -119,19 +138,26 @@ export async function fetchLaporanStokOpname(filters: {
   const totalItem = sesiList.reduce((s, r) => s + r.total_item, 0);
   const totalSelisih = sesiList.reduce((s, r) => s + r.total_selisih, 0);
 
-  // Defisit & Surplus from stok_opname items
+  // Defisit & Surplus dihitung per item (display + gudang) agar sama dengan
+  // angka summary, lalu dipakai juga untuk agregasi bulanan.
   let totalDefisit = 0;
   let totalSurplus = 0;
+  const nilaiPerSesi = new Map<string, { defisit: number; surplus: number }>();
 
   for (const s of (rawSesi ?? [])) {
+    let defisit = 0;
+    let surplus = 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const items = (s as any).stok_opname ?? [];
     for (const item of items) {
       const totalSelisih = (item.selisih ?? 0) + (item.selisih_gudang ?? 0);
       const nilai = totalSelisih * (item.harga_pokok_snap ?? 0);
-      if (nilai < 0) totalDefisit += nilai;
-      else if (nilai > 0) totalSurplus += nilai;
+      if (nilai < 0) defisit += nilai;
+      else if (nilai > 0) surplus += nilai;
     }
+    nilaiPerSesi.set(s.id, { defisit, surplus });
+    totalDefisit += defisit;
+    totalSurplus += surplus;
   }
 
   // Shrinkage rate: defisit / (defisit + surplus) if both > 0
@@ -154,8 +180,9 @@ export async function fetchLaporanStokOpname(filters: {
     bulananMap[bulan].sesi++;
     bulananMap[bulan].item += s.total_item;
     bulananMap[bulan].selisih += s.total_selisih;
-    bulananMap[bulan].defisit += Math.min(s.total_nilai, 0);
-    bulananMap[bulan].surplus += Math.max(s.total_nilai, 0);
+    const nilai = nilaiPerSesi.get(s.id);
+    bulananMap[bulan].defisit += nilai?.defisit ?? 0;
+    bulananMap[bulan].surplus += nilai?.surplus ?? 0;
   }
 
   // Compute shrinkage per month

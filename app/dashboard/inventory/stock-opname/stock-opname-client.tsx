@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useForm,
   FormProvider,
@@ -27,7 +28,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 import {
   createSesiOpname,
   saveOpnameDraft,
-  refreshSnapshot,
   applyOpname,
   batalkanOpname,
   hapusBarisOpname,
@@ -406,6 +406,156 @@ function emptyOpnameRow(): Step2Item {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/*  OpnameRow — baris tabel Step 2 (di-memo agar ketikan hanya me-     */
+/*  render ulang baris yang berubah, bukan seluruh tabel).             */
+/* ------------------------------------------------------------------ */
+
+const OpnameRow = memo(function OpnameRow({
+  item,
+  idx,
+  displayIdx,
+  product,
+  products,
+  onSelectProduct,
+  onUpdateItem,
+  onRemoveItem,
+  canRemove,
+  rowRef,
+  virtualIndex,
+}: {
+  item: Step2Item;
+  idx: number;
+  displayIdx: number;
+  product: Product | undefined;
+  products: Product[];
+  onSelectProduct: (idx: number, product: Product) => void;
+  onUpdateItem: (idx: number, field: keyof Step2Item, value: number | string) => void;
+  onRemoveItem: (idx: number) => void;
+  canRemove: boolean;
+  rowRef?: (el: HTMLTableRowElement | null) => void;
+  virtualIndex: number;
+}) {
+  const selisih = (item.stok_fisik || 0) - (item.stok_sistem || 0);
+  const selisihGudang = (item.stok_fisik_gudang || 0) - (item.stok_sistem_gudang || 0);
+
+  return (
+    <tr
+      ref={rowRef}
+      data-index={virtualIndex}
+      className="border-b border-border/40 hover:bg-muted/20 transition-colors"
+    >
+      <td className="text-center text-sm text-muted-foreground tabular-nums px-2 py-2 align-top pt-4">
+        {displayIdx}
+      </td>
+      <td className="px-2 py-2">
+        <ProductCombo
+          selectedProductId={item.id_produk}
+          products={products}
+          onSelect={(p) => onSelectProduct(idx, p)}
+        />
+      </td>
+      <td className="px-2 py-2 text-sm text-muted-foreground align-top pt-4">
+        {product?.lokasi_area?.nama || "-"}
+      </td>
+      <td className="px-2 py-2 text-center align-top pt-4">
+        <div className="flex items-center justify-center gap-1">
+          <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem || 0}</span>
+          <span className="text-muted-foreground">/</span>
+          <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem_gudang || 0}</span>
+        </div>
+      </td>
+      <td className="px-2 py-2">
+        <div className="flex items-center justify-center gap-1">
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={Number.isFinite(item.stok_fisik) ? item.stok_fisik : ""}
+            onChange={(e) => onUpdateItem(idx, "stok_fisik", parseFloat(e.target.value) || 0)}
+            className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
+            title="Fisik Display"
+          />
+          <span className="text-muted-foreground">/</span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={Number.isFinite(item.stok_fisik_gudang) ? item.stok_fisik_gudang : ""}
+            onChange={(e) => onUpdateItem(idx, "stok_fisik_gudang", parseFloat(e.target.value) || 0)}
+            className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
+            title="Fisik Gudang"
+          />
+        </div>
+      </td>
+      <td className="px-2 py-2 text-center align-top pt-4">
+        <div className="flex items-center justify-center gap-1">
+          <span
+            className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
+              selisih > 0
+                ? "bg-emerald-50 text-emerald-600"
+                : selisih < 0
+                ? "bg-destructive/10 text-destructive"
+                : "bg-muted text-muted-foreground"
+            }`}
+            title="Selisih Display"
+          >
+            {selisih > 0 ? `+${selisih}` : selisih}
+          </span>
+          <span
+            className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
+              selisihGudang > 0
+                ? "bg-emerald-50 text-emerald-600"
+                : selisihGudang < 0
+                ? "bg-destructive/10 text-destructive"
+                : "bg-muted text-muted-foreground"
+            }`}
+            title="Selisih Gudang"
+          >
+            {selisihGudang > 0 ? `+${selisihGudang}` : selisihGudang}
+          </span>
+        </div>
+      </td>
+      <td className="px-2 py-2">
+        <select
+          value={item.klasifikasi || ""}
+          onChange={(e) => onUpdateItem(idx, "klasifikasi", e.target.value)}
+          className={inputBase + " h-9 text-center"}
+        >
+          {KLASIFIKASI_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className="px-2 py-2">
+        <input
+          value={item.keterangan || ""}
+          onChange={(e) => onUpdateItem(idx, "keterangan", e.target.value)}
+          placeholder="Catatan"
+          className={inputBase}
+        />
+      </td>
+      <td className="px-2 py-2 text-center align-top pt-4">
+        <Tooltip label={canRemove ? "Hapus baris ini" : "Minimal 1 baris harus ada"}>
+          <span className="inline-flex">
+            <button
+              type="button"
+              aria-label="Hapus baris"
+              onClick={() => onRemoveItem(idx)}
+              disabled={!canRemove}
+              className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </span>
+        </Tooltip>
+      </td>
+    </tr>
+  );
+});
+
 function Step2({
   sesi,
   products,
@@ -441,6 +591,21 @@ function Step2({
   const [filterMerkTabel, setFilterMerkTabel] = useState("all");
   const [filterAreaTabel, setFilterAreaTabel] = useState("all");
   const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
+
+  // Ref dipakai handler stabil (useCallback) agar baris memo tidak ikut
+  // render ulang setiap ada ketikan.
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+  const inFlightRef = useRef(false);
+  const hapusBerjalanRef = useRef(false);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSaveRef = useRef<() => Promise<void>>(async () => {});
 
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -482,6 +647,21 @@ function Step2({
       return urutanAbjad === "az" ? cmp : -cmp;
     });
   }, [items, cocokFilterTampilan, productById, urutanAbjad]);
+
+  // Virtualisasi tabel: hanya baris yang terlihat di viewport yang dirender.
+  const parentRef = useRef<HTMLDivElement>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: visibleItems.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+  });
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const paddingTop = virtualRows.length > 0 ? virtualRows[0]?.start ?? 0 : 0;
+  const paddingBottom =
+    virtualRows.length > 0
+      ? rowVirtualizer.getTotalSize() - (virtualRows[virtualRows.length - 1]?.end ?? 0)
+      : 0;
 
   const merkOptions = useMemo(
     () =>
@@ -533,9 +713,9 @@ function Step2({
     ]);
   };
 
-  const removeItem = async (idx: number) => {
+  const removeItem = useCallback(async (idx: number) => {
     setServerError("");
-    const target = items[idx];
+    const target = itemsRef.current[idx];
     // Tahan auto-save selama hapus baris agar tidak balapan dengan simpan.
     hapusBerjalanRef.current = true;
     try {
@@ -546,7 +726,7 @@ function Step2({
           return;
         }
       }
-      const sisa = items.filter((_, i) => i !== idx);
+      const sisa = itemsRef.current.filter((_, i) => i !== idx);
       const masihAdaProduk = sisa.some((i) => i.id_produk > 0);
       setItems(sisa);
       setDirty(masihAdaProduk);
@@ -555,16 +735,16 @@ function Step2({
       setServerError("Koneksi terputus. Baris belum terhapus, coba lagi.");
     } finally {
       hapusBerjalanRef.current = false;
-      if (dirtyRef.current && !inFlightRef.current) void autoSave();
+      if (dirtyRef.current && !inFlightRef.current) void autoSaveRef.current();
     }
-  };
+  }, [setItems]);
 
-  const updateItem = (idx: number, field: keyof Step2Item, value: number | string) => {
+  const updateItem = useCallback((idx: number, field: keyof Step2Item, value: number | string) => {
     setDirty(true);
     setItems((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
     );
-  };
+  }, [setItems]);
 
   // Tambah semua produk dengan fisik = stok sistem. Operator cukup mengubah
   // baris yang memang berbeda hasil hitungannya.
@@ -640,17 +820,6 @@ function Step2({
   // ---- Auto-save ----
   // Simpan otomatis 1 detik setelah user berhenti mengetik, plus cadangan
   // tiap 15 detik selama masih ada perubahan yang belum tersimpan.
-  const itemsRef = useRef(items);
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-  const dirtyRef = useRef(false);
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
-  const inFlightRef = useRef(false);
-  const hapusBerjalanRef = useRef(false);
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [autoSaveState, setAutoSaveState] = useState<{
     status: "idle" | "saving" | "saved" | "error";
     at?: string;
@@ -696,7 +865,14 @@ function Step2({
       const updated = prev.map((it) => {
         if (it.id_produk <= 0) return it;
         const srv = serverMap.get(it.id_produk);
-        return srv ? { ...it, id: srv.id ?? it.id } : it;
+        return srv
+          ? {
+              ...it,
+              id: srv.id ?? it.id,
+              stok_sistem: srv.stok_sistem,
+              stok_sistem_gudang: srv.stok_sistem_gudang,
+            }
+          : it;
       });
       const extra = serverItems.filter((s) => !localIds.has(s.id_produk));
       return [...updated, ...extra];
@@ -762,6 +938,10 @@ function Step2({
       }
     }
   }, [sesi.id, mergeServerItems, syncMissingFromResult]);
+
+  useEffect(() => {
+    autoSaveRef.current = autoSave;
+  }, [autoSave]);
 
   // Debounce: simpan 1 detik setelah perubahan terakhir.
   useEffect(() => {
@@ -874,7 +1054,7 @@ function Step2({
   const handleProductSelect = useCallback(
     (idx: number, product: Product) => {
       setServerError("");
-      if (items.some((it, i) => i !== idx && it.id_produk === product.id)) {
+      if (itemsRef.current.some((it, i) => i !== idx && it.id_produk === product.id)) {
         setServerError(`Produk "${product.nama_produk}" sudah ada di daftar`);
         return;
       }
@@ -895,7 +1075,7 @@ function Step2({
         );
       });
     },
-    [items, setItems]
+    [setItems]
   );
 
   const handleRefresh = async () => {
@@ -908,49 +1088,39 @@ function Step2({
     // eslint-disable-next-line react-hooks/immutability
     inFlightRef.current = true;
     try {
-      // Simpan item dulu agar baris yang sudah diinput masuk ke draft sebelum snapshot dihitung ulang.
       const validItems = items.filter((i) => i.id_produk > 0);
-      if (validItems.length > 0) {
-        const saveRes = await saveOpnameDraft({
-          id_sesi: sesi.id,
-          items: validItems.map((i) => ({
-            id_produk: i.id_produk,
-            stok_fisik: i.stok_fisik,
-            stok_fisik_gudang: i.stok_fisik_gudang,
-            klasifikasi: i.klasifikasi || null,
-            keterangan: i.keterangan,
-          })),
-        });
-        if (saveRes?.error) {
-          setServerError(saveRes.error);
-          return;
-        }
-        syncMissingFromResult(saveRes);
-        // Ambil gabungan item sesi dari server (termasuk input akun lain).
-        if ("items" in saveRes && Array.isArray(saveRes.items)) {
-          const merged = saveRes.items as Step2Item[];
-          if (merged.length > 0) replaceItemsKeepOrphans(merged);
-        }
+      if (validItems.length === 0) {
+        setServerError("Tidak ada item dalam sesi");
+        return;
       }
-      const res = await refreshSnapshot(sesi.id);
-      if (res?.error) {
-        setServerError(res.error);
-      } else {
-        const snaps = res.snapshots ?? {};
-        setItems((prev) =>
-          prev.map((item) => {
-            const s = snaps[String(item.id_produk)];
-            return s
-              ? { ...item, stok_sistem: s.stok, stok_sistem_gudang: s.stok_gudang }
-              : item;
-          })
-        );
-        setDirty(false);
-        // eslint-disable-next-line react-hooks/immutability
-        dirtyRef.current = false;
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 2000);
+      // Simpan draft: server mempertahankan snapshot stok_sistem untuk baris
+      // yang angka fisiknya tidak berubah, lalu mengembalikan semua baris sesi.
+      const saveRes = await saveOpnameDraft({
+        id_sesi: sesi.id,
+        items: validItems.map((i) => ({
+          id_produk: i.id_produk,
+          stok_fisik: i.stok_fisik,
+          stok_fisik_gudang: i.stok_fisik_gudang,
+          klasifikasi: i.klasifikasi || null,
+          keterangan: i.keterangan,
+        })),
+      });
+      if (saveRes?.error) {
+        setServerError(saveRes.error);
+        return;
       }
+      syncMissingFromResult(saveRes);
+      // Gabungan item sesi dari server (termasuk input akun lain) sudah memakai
+      // snapshot stok sistem dari server; tidak perlu update per baris ke database.
+      if ("items" in saveRes && Array.isArray(saveRes.items)) {
+        const merged = saveRes.items as Step2Item[];
+        if (merged.length > 0) replaceItemsKeepOrphans(merged);
+      }
+      setDirty(false);
+      // eslint-disable-next-line react-hooks/immutability
+      dirtyRef.current = false;
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 2000);
     } catch {
       setServerError("Koneksi terputus. Muat ulang stok gagal, coba lagi.");
     } finally {
@@ -1483,7 +1653,7 @@ function Step2({
       </div>
 
       {/* Table */}
-      <div className="flex-1 overflow-auto min-h-0">
+      <div ref={parentRef} className="flex-1 overflow-auto min-h-0">
         <table className="w-full min-w-[1050px] table-fixed">
           <colgroup>
             <col className="w-[40px]" />
@@ -1510,124 +1680,36 @@ function Step2({
             </tr>
           </thead>
           <tbody>
-            {visibleItems.map(({ item, idx }, displayIdx) => {
-              const selisih = (item.stok_fisik || 0) - (item.stok_sistem || 0);
-              const selisihGudang = (item.stok_fisik_gudang || 0) - (item.stok_sistem_gudang || 0);
+            {paddingTop > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={9} style={{ height: paddingTop, padding: 0, border: 0 }} />
+              </tr>
+            )}
+            {virtualRows.map((virtualRow) => {
+              const { item, idx } = visibleItems[virtualRow.index];
+              const product = item.id_produk > 0 ? productById.get(item.id_produk) : undefined;
               return (
-                <tr
-                  key={item.id ?? idx}
-                  className="border-b border-border/40 hover:bg-muted/20 transition-colors"
-                >
-                  <td className="text-center text-sm text-muted-foreground tabular-nums px-2 py-2 align-top pt-4">
-                    {displayIdx + 1}
-                  </td>
-                  <td className="px-2 py-2">
-                    <ProductCombo
-                      selectedProductId={item.id_produk}
-                      products={products}
-                      onSelect={(p) => handleProductSelect(idx, p)}
-                    />
-                  </td>
-                  <td className="px-2 py-2 text-sm text-muted-foreground align-top pt-4">
-                    {products.find((p) => p.id === item.id_produk)?.lokasi_area?.nama || "-"}
-                  </td>
-                  <td className="px-2 py-2 text-center align-top pt-4">
-                    <div className="flex items-center justify-center gap-1">
-                      <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem || 0}</span>
-                      <span className="text-muted-foreground">/</span>
-                      <span className="tabular-nums font-medium text-[13px] text-foreground">{item.stok_sistem_gudang || 0}</span>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2">
-                    <div className="flex items-center justify-center gap-1">
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={Number.isFinite(item.stok_fisik) ? item.stok_fisik : ""}
-                        onChange={(e) => updateItem(idx, "stok_fisik", parseFloat(e.target.value) || 0)}
-                        className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
-                        title="Fisik Display"
-                      />
-                      <span className="text-muted-foreground">/</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={Number.isFinite(item.stok_fisik_gudang) ? item.stok_fisik_gudang : ""}
-                        onChange={(e) => updateItem(idx, "stok_fisik_gudang", parseFloat(e.target.value) || 0)}
-                        className={inputBase + " tabular-nums font-medium text-center w-14 px-1 text-[13px]"}
-                        title="Fisik Gudang"
-                      />
-                    </div>
-                  </td>
-                  <td className="px-2 py-2 text-center align-top pt-4">
-                    <div className="flex items-center justify-center gap-1">
-                      <span
-                        className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
-                          selisih > 0
-                            ? "bg-emerald-50 text-emerald-600"
-                            : selisih < 0
-                            ? "bg-destructive/10 text-destructive"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                        title="Selisih Display"
-                      >
-                        {selisih > 0 ? `+${selisih}` : selisih}
-                      </span>
-                      <span
-                        className={`tabular-nums font-semibold px-1.5 py-0.5 rounded-full text-[11px] ${
-                          selisihGudang > 0
-                            ? "bg-emerald-50 text-emerald-600"
-                            : selisihGudang < 0
-                            ? "bg-destructive/10 text-destructive"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                        title="Selisih Gudang"
-                      >
-                        {selisihGudang > 0 ? `+${selisihGudang}` : selisihGudang}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2">
-                    <select
-                      value={item.klasifikasi || ""}
-                      onChange={(e) => updateItem(idx, "klasifikasi", e.target.value)}
-                      className={inputBase + " h-9 text-center"}
-                    >
-                      {KLASIFIKASI_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-2 py-2">
-                    <input
-                      value={item.keterangan || ""}
-                      onChange={(e) => updateItem(idx, "keterangan", e.target.value)}
-                      placeholder="Catatan"
-                      className={inputBase}
-                    />
-                  </td>
-                  <td className="px-2 py-2 text-center align-top pt-4">
-                    <Tooltip label={items.length <= 1 ? "Minimal 1 baris harus ada" : "Hapus baris ini"}>
-                      <span className="inline-flex">
-                        <button
-                          type="button"
-                          aria-label="Hapus baris"
-                          onClick={() => removeItem(idx)}
-                          disabled={items.length <= 1}
-                          className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </span>
-                    </Tooltip>
-                  </td>
-                </tr>
+                <OpnameRow
+                  key={item.id ?? `new-${idx}`}
+                  item={item}
+                  idx={idx}
+                  displayIdx={virtualRow.index + 1}
+                  product={product}
+                  products={products}
+                  onSelectProduct={handleProductSelect}
+                  onUpdateItem={updateItem}
+                  onRemoveItem={removeItem}
+                  canRemove={items.length > 1}
+                  rowRef={rowVirtualizer.measureElement}
+                  virtualIndex={virtualRow.index}
+                />
               );
             })}
+            {paddingBottom > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={9} style={{ height: paddingBottom, padding: 0, border: 0 }} />
+              </tr>
+            )}
           </tbody>
         </table>
 
@@ -2158,7 +2240,8 @@ function Step3({
             </div>
             <p className="text-sm text-foreground mb-6">
               Apakah Anda yakin ingin menerapkan stok opname <strong>{sesi.no_sesi}</strong>?
-              Selisih stok akan dicatat di riwayat AVCO.
+              Selisih stok akan dicatat di riwayat AVCO. Penjualan dan perpindahan
+              barang setelah dihitung tetap diperhitungkan: stok akhir = stok terkini + selisih.
             </p>
             <div className="flex justify-end gap-2">
               <Button

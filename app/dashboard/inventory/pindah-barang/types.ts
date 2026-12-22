@@ -2,6 +2,8 @@ export interface ProdukRow {
   id: number;
   nama_produk: string;
   sku: string | null;
+  barcode: string | null;
+  hitung_stok: boolean;
   stok: number | null;
   stok_gudang: number | null;
   jual_satuan: string | null;

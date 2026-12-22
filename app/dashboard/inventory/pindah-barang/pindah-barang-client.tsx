@@ -64,6 +64,18 @@ function formatTanggal(value: string) {
   }).format(d);
 }
 
+/** Samakan huruf, spasi ganda, dan tanda baca supaya pencarian tidak meleset. */
+function normalisasiTeks(s: string) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Cocokkan semua kata yang diketik, tanpa peduli urutan, spasi, atau tanda baca. */
+function cocokCari(target: string, kataCari: string[]) {
+  if (kataCari.length === 0) return false;
+  const t = normalisasiTeks(target);
+  return kataCari.every((k) => t.includes(k));
+}
+
 export default function PindahBarangClient({
   produk,
   pegawai,
@@ -88,22 +100,41 @@ export default function PindahBarangClient({
   const [sukses, setSukses] = useState<string | null>(null);
 
   const hasilCari = useMemo(() => {
-    const q = cari.trim().toLowerCase();
-    if (!q) return [];
-    return produk
-      .filter(
-        (p) =>
-          !items.some((it) => it.id_produk === p.id) &&
-          (p.nama_produk.toLowerCase().includes(q) ||
-            (p.sku ?? "").toLowerCase().includes(q))
-      )
-      .slice(0, 8);
+    const kataCari = normalisasiTeks(cari).split(" ").filter(Boolean);
+    if (kataCari.length === 0) return [];
+    const q = kataCari.join(" ");
+
+    const cocok = produk.filter((p) => {
+      if (items.some((it) => it.id_produk === p.id)) return false;
+      return (
+        cocokCari(p.nama_produk, kataCari) ||
+        cocokCari(p.sku ?? "", kataCari) ||
+        cocokCari(p.barcode ?? "", kataCari)
+      );
+    });
+
+    // Produk yang cocok di awal nama didahulukan, lalu yang lacak stoknya aktif.
+    return cocok
+      .sort((a, b) => {
+        const aPrefix = normalisasiTeks(a.nama_produk).startsWith(q) ? 0 : 1;
+        const bPrefix = normalisasiTeks(b.nama_produk).startsWith(q) ? 0 : 1;
+        if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+        if (a.hitung_stok !== b.hitung_stok) return a.hitung_stok ? -1 : 1;
+        return a.nama_produk.localeCompare(b.nama_produk, "id");
+      })
+      .slice(0, 15);
   }, [cari, produk, items]);
 
   const stokTersedia = (item: ItemBaris) =>
     arah === "GUDANG_KE_DISPLAY" ? item.stok_gudang : item.stok_display;
 
   const tambahItem = (p: ProdukRow) => {
+    if (!p.hitung_stok) {
+      setError(
+        `Produk ${p.nama_produk} tidak dilacak stoknya, jadi tidak bisa dipindah.`
+      );
+      return;
+    }
     const ratio = Number(p.conversion_ratio) > 0 ? Number(p.conversion_ratio) : 1;
     const satuanBesar = (p.jual_satuan ?? "").trim();
     const pilihanSatuan = [{ label: "Pcs", ratio: 1 }];
@@ -226,13 +257,13 @@ export default function PindahBarangClient({
 
   const dataRiwayat = useMemo(() => {
     let hasil = [...riwayat];
-    const q = cariRiwayat.trim().toLowerCase();
+    const kataCari = normalisasiTeks(cariRiwayat).split(" ").filter(Boolean);
 
-    if (q) {
+    if (kataCari.length > 0) {
       hasil = hasil.filter(
         (r) =>
-          r.nama_produk.toLowerCase().includes(q) ||
-          r.nomor_do.toLowerCase().includes(q)
+          cocokCari(r.nama_produk, kataCari) ||
+          cocokCari(r.nomor_do, kataCari)
       );
     }
     if (filterArah !== "all") hasil = hasil.filter((r) => r.arah === filterArah);
@@ -540,23 +571,33 @@ export default function PindahBarangClient({
               </div>
               {hasilCari.length > 0 && (
                 <div className="overflow-hidden rounded-lg border border-border">
-                  {hasilCari.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => tambahItem(p)}
-                      className="flex w-full items-center justify-between gap-3 border-b border-border/60 px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{p.nama_produk}</span>
-                        <span className="text-xs text-muted-foreground">
-                          Gudang {formatAngka(Number(p.stok_gudang ?? 0))} · Display{" "}
-                          {formatAngka(Number(p.stok ?? 0))}
+                  {hasilCari.map((p) => {
+                    const tidakDilacak = !p.hitung_stok;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={tidakDilacak}
+                        onClick={() => tambahItem(p)}
+                        className="flex w-full items-center justify-between gap-3 border-b border-border/60 px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{p.nama_produk}</span>
+                          {tidakDilacak ? (
+                            <span className="text-xs text-muted-foreground">
+                              Stok tidak dilacak — tidak bisa dipindah
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              Gudang {formatAngka(Number(p.stok_gudang ?? 0))} · Display{" "}
+                              {formatAngka(Number(p.stok ?? 0))}
+                            </span>
+                          )}
                         </span>
-                      </span>
-                      <Plus className="h-4 w-4 shrink-0 text-primary" />
-                    </button>
-                  ))}
+                        <Plus className="h-4 w-4 shrink-0 text-primary" />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
               {cari.trim() !== "" && hasilCari.length === 0 && (
