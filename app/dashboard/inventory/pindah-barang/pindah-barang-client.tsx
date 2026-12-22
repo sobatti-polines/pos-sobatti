@@ -36,6 +36,7 @@ interface ItemBaris {
   qty: string;
   satuan: string;
   ratio: number;
+  hitung_stok: boolean;
   stok_gudang: number;
   stok_display: number;
   pilihanSatuan: { label: string; ratio: number }[];
@@ -129,12 +130,6 @@ export default function PindahBarangClient({
     arah === "GUDANG_KE_DISPLAY" ? item.stok_gudang : item.stok_display;
 
   const tambahItem = (p: ProdukRow) => {
-    if (!p.hitung_stok) {
-      setError(
-        `Produk ${p.nama_produk} tidak dilacak stoknya, jadi tidak bisa dipindah.`
-      );
-      return;
-    }
     const ratio = Number(p.conversion_ratio) > 0 ? Number(p.conversion_ratio) : 1;
     const satuanBesar = (p.jual_satuan ?? "").trim();
     const pilihanSatuan = [{ label: "Pcs", ratio: 1 }];
@@ -150,6 +145,7 @@ export default function PindahBarangClient({
         qty: "1",
         satuan: pilihanSatuan[pilihanSatuan.length - 1].label,
         ratio: pilihanSatuan[pilihanSatuan.length - 1].ratio,
+        hitung_stok: p.hitung_stok,
         stok_gudang: Number(p.stok_gudang ?? 0),
         stok_display: Number(p.stok ?? 0),
         pilihanSatuan,
@@ -210,7 +206,7 @@ export default function PindahBarangClient({
       }
       const qtyBase = qty * it.ratio;
       const tersedia = stokTersedia(it);
-      if (qtyBase > tersedia) {
+      if (it.hitung_stok && qtyBase > tersedia) {
         setError(
           `Stok ${it.nama_produk} tidak cukup. Tersedia ${formatAngka(tersedia)} Pcs.`
         );
@@ -577,15 +573,14 @@ export default function PindahBarangClient({
                       <button
                         key={p.id}
                         type="button"
-                        disabled={tidakDilacak}
                         onClick={() => tambahItem(p)}
-                        className="flex w-full items-center justify-between gap-3 border-b border-border/60 px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+                        className="flex w-full items-center justify-between gap-3 border-b border-border/60 px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40"
                       >
                         <span className="min-w-0">
                           <span className="block truncate font-medium">{p.nama_produk}</span>
                           {tidakDilacak ? (
                             <span className="text-xs text-muted-foreground">
-                              Stok tidak dilacak — tidak bisa dipindah
+                              Stok tidak dilacak — disesuaikan saat stok opname selesai
                             </span>
                           ) : (
                             <span className="text-xs text-muted-foreground">
@@ -611,7 +606,7 @@ export default function PindahBarangClient({
                 {items.map((it) => {
                   const tersedia = stokTersedia(it);
                   const qtyBase = (Number(it.qty) || 0) * it.ratio;
-                  const lewat = qtyBase > tersedia;
+                  const lewat = it.hitung_stok && qtyBase > tersedia;
                   return (
                     <div
                       key={it.id_produk}
@@ -621,7 +616,9 @@ export default function PindahBarangClient({
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{it.nama_produk}</p>
                           <p className="text-xs text-muted-foreground">
-                            Tersedia {formatAngka(tersedia)} Pcs
+                            {it.hitung_stok
+                              ? `Tersedia ${formatAngka(tersedia)} Pcs`
+                              : "Stok tidak dilacak — disesuaikan saat stok opname selesai"}
                             {it.ratio > 1
                               ? ` · 1 ${it.satuan} = ${formatAngka(it.ratio)} Pcs`
                               : ""}
