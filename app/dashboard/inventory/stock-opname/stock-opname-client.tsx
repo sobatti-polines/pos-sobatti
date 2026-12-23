@@ -591,6 +591,7 @@ function Step2({
   const [filterMerkTabel, setFilterMerkTabel] = useState("all");
   const [filterAreaTabel, setFilterAreaTabel] = useState("all");
   const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
+  const [filterKeteranganTabel, setFilterKeteranganTabel] = useState("all");
 
   // Ref dipakai handler stabil (useCallback) agar baris memo tidak ikut
   // render ulang setiap ada ketikan.
@@ -612,6 +613,33 @@ function Step2({
     [products]
   );
 
+  // Opsi keterangan terbentuk otomatis dari isi kolom Keterangan.
+  // Kunci pembanding memakai huruf kecil, jadi "DONE" dan "done" dianggap sama.
+  const keteranganOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      const teks = (item.keterangan || "").trim();
+      if (!teks) continue;
+      const key = teks.toLowerCase();
+      if (!map.has(key)) map.set(key, teks);
+    }
+    return Array.from(map.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "id", { sensitivity: "base" }));
+  }, [items]);
+
+  const KETERANGAN_KOSONG = "__kosong__";
+
+  useEffect(() => {
+    if (
+      filterKeteranganTabel !== "all" &&
+      filterKeteranganTabel !== KETERANGAN_KOSONG &&
+      !keteranganOptions.some((o) => o.key === filterKeteranganTabel)
+    ) {
+      setFilterKeteranganTabel("all");
+    }
+  }, [filterKeteranganTabel, keteranganOptions]);
+
   const cocokFilterTampilan = useCallback(
     (item: Step2Item) => {
       if (item.id_produk <= 0) return true;
@@ -620,13 +648,26 @@ function Step2({
       const merk = p.merk?.nama || "Tanpa Merk";
       const area = p.lokasi_area?.nama || "Tanpa Lokasi";
       const kategori = p.kategori?.nama || "Tanpa Kategori";
+      const keterangan = (item.keterangan || "").trim();
+      const cocokKeterangan =
+        filterKeteranganTabel === "all" ||
+        (filterKeteranganTabel === KETERANGAN_KOSONG
+          ? keterangan === ""
+          : keterangan.toLowerCase() === filterKeteranganTabel);
       return (
         (filterMerkTabel === "all" || merk === filterMerkTabel) &&
         (filterAreaTabel === "all" || area === filterAreaTabel) &&
-        (filterKategoriTabel === "all" || kategori === filterKategoriTabel)
+        (filterKategoriTabel === "all" || kategori === filterKategoriTabel) &&
+        cocokKeterangan
       );
     },
-    [productById, filterMerkTabel, filterAreaTabel, filterKategoriTabel]
+    [
+      productById,
+      filterMerkTabel,
+      filterAreaTabel,
+      filterKategoriTabel,
+      filterKeteranganTabel,
+    ]
   );
 
   const visibleItems = useMemo(() => {
@@ -1645,6 +1686,18 @@ function Step2({
           <option value="all">Semua Area</option>
           {areaOptions.map((a) => (
             <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter keterangan tabel"
+          value={filterKeteranganTabel}
+          onChange={(e) => setFilterKeteranganTabel(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="all">Semua Keterangan</option>
+          <option value={KETERANGAN_KOSONG}>Belum ada keterangan</option>
+          {keteranganOptions.map((o) => (
+            <option key={o.key} value={o.key}>{o.label}</option>
           ))}
         </select>
         <span className="text-xs text-muted-foreground ml-1">
