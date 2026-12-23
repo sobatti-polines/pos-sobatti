@@ -420,6 +420,8 @@ const OpnameRow = memo(function OpnameRow({
   onSelectProduct,
   onUpdateItem,
   onRemoveItem,
+  onKeteranganFocus,
+  onKeteranganBlur,
   canRemove,
   rowRef,
   virtualIndex,
@@ -432,6 +434,8 @@ const OpnameRow = memo(function OpnameRow({
   onSelectProduct: (idx: number, product: Product) => void;
   onUpdateItem: (idx: number, field: keyof Step2Item, value: number | string) => void;
   onRemoveItem: (idx: number) => void;
+  onKeteranganFocus?: (rowKey: string) => void;
+  onKeteranganBlur?: () => void;
   canRemove: boolean;
   rowRef?: (el: HTMLTableRowElement | null) => void;
   virtualIndex: number;
@@ -533,6 +537,10 @@ const OpnameRow = memo(function OpnameRow({
         <input
           value={item.keterangan || ""}
           onChange={(e) => onUpdateItem(idx, "keterangan", e.target.value)}
+          onFocus={() =>
+            onKeteranganFocus?.(item.id_produk > 0 ? `p-${item.id_produk}` : `new-${idx}`)
+          }
+          onBlur={() => onKeteranganBlur?.()}
           placeholder="Catatan"
           className={inputBase}
         />
@@ -592,6 +600,9 @@ function Step2({
   const [filterAreaTabel, setFilterAreaTabel] = useState("all");
   const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
   const [filterKeteranganTabel, setFilterKeteranganTabel] = useState("all");
+  // Baris yang kolom Keterangannya sedang diedit tetap ditampilkan agar
+  // baris tidak hilang satu per satu huruf saat filter Keterangan aktif.
+  const [editingKeteranganKey, setEditingKeteranganKey] = useState<string | null>(null);
 
   // Ref dipakai handler stabil (useCallback) agar baris memo tidak ikut
   // render ulang setiap ada ketikan.
@@ -631,6 +642,7 @@ function Step2({
   const KETERANGAN_KOSONG = "__kosong__";
 
   useEffect(() => {
+    if (editingKeteranganKey !== null) return;
     if (
       filterKeteranganTabel !== "all" &&
       filterKeteranganTabel !== KETERANGAN_KOSONG &&
@@ -638,7 +650,7 @@ function Step2({
     ) {
       setFilterKeteranganTabel("all");
     }
-  }, [filterKeteranganTabel, keteranganOptions]);
+  }, [filterKeteranganTabel, keteranganOptions, editingKeteranganKey]);
 
   const cocokFilterTampilan = useCallback(
     (item: Step2Item) => {
@@ -673,7 +685,11 @@ function Step2({
   const visibleItems = useMemo(() => {
     const rows = items
       .map((item, idx) => ({ item, idx }))
-      .filter(({ item }) => cocokFilterTampilan(item));
+      .filter(({ item, idx }) => {
+        const rowKey = item.id_produk > 0 ? `p-${item.id_produk}` : `new-${idx}`;
+        if (rowKey === editingKeteranganKey) return true;
+        return cocokFilterTampilan(item);
+      });
     const namaProduk = ({ item }: { item: Step2Item }) => {
       const p = item.id_produk > 0 ? productById.get(item.id_produk) : undefined;
       return p?.nama_produk ?? "";
@@ -687,7 +703,7 @@ function Step2({
       const cmp = namaProduk(a).localeCompare(namaProduk(b), "id", { sensitivity: "base" });
       return urutanAbjad === "az" ? cmp : -cmp;
     });
-  }, [items, cocokFilterTampilan, productById, urutanAbjad]);
+  }, [items, cocokFilterTampilan, productById, urutanAbjad, editingKeteranganKey]);
 
   // Virtualisasi tabel: hanya baris yang terlihat di viewport yang dirender.
   const parentRef = useRef<HTMLDivElement>(null);
@@ -786,6 +802,10 @@ function Step2({
       prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
     );
   }, [setItems]);
+
+  const handleKeteranganBlur = useCallback(() => {
+    setEditingKeteranganKey(null);
+  }, []);
 
   // Tambah semua produk dengan fisik = stok sistem. Operator cukup mengubah
   // baris yang memang berbeda hasil hitungannya.
@@ -1752,6 +1772,8 @@ function Step2({
                   onSelectProduct={handleProductSelect}
                   onUpdateItem={updateItem}
                   onRemoveItem={removeItem}
+                  onKeteranganFocus={setEditingKeteranganKey}
+                  onKeteranganBlur={handleKeteranganBlur}
                   canRemove={items.length > 1}
                   rowRef={rowVirtualizer.measureElement}
                   virtualIndex={virtualRow.index}
