@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, memo, useDeferredValue } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useForm,
@@ -22,7 +22,9 @@ import {
   X,
   AlertTriangle,
   Download,
+  Search,
 } from "lucide-react";
+import { Highlight } from "@/components/highlight";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -133,13 +135,16 @@ function ProductCombo({
   selectedProductId,
   products,
   onSelect,
+  highlightQuery = "",
 }: {
   selectedProductId: number;
   products: Product[];
   onSelect: (product: Product) => void;
+  highlightQuery?: string;
 }) {
   const [searchText, setSearchText] = useState("");
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -244,16 +249,35 @@ function ProductCombo({
     }
   };
 
+  // Saat input tidak sedang diedit dan ada kata kunci pencarian, teks nama produk
+  // diganti lapisan Highlight agar kata yang dicari terlihat ditandai.
+  const showHighlight =
+    !focused && highlightQuery.trim().length > 0 && !!selectedProduct && !!searchText;
+
   return (
     <div className="relative w-full min-w-0">
+      {showHighlight && selectedProduct && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center px-3 text-sm overflow-hidden rounded-md"
+        >
+          <span className="truncate">
+            <Highlight text={selectedProduct.nama_produk} query={highlightQuery} />
+          </span>
+        </div>
+      )}
       <input
         ref={inputRef}
         value={searchText}
         onChange={(e) => handleInputChange(e.target.value)}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setFocused(true);
+          setOpen(true);
+        }}
+        onBlur={() => setFocused(false)}
         onKeyDown={handleKeyDown}
         placeholder="Cari produk..."
-        className={inputBase + " tabular-nums"}
+        className={inputBase + " tabular-nums" + (showHighlight ? " text-transparent" : "")}
         autoComplete="off"
       />
       {selectedProduct && selectedProduct.sku && (
@@ -420,6 +444,7 @@ const OpnameRow = memo(function OpnameRow({
   onSelectProduct,
   onUpdateItem,
   onRemoveItem,
+  highlightQuery = "",
   onKeteranganFocus,
   onKeteranganBlur,
   canRemove,
@@ -434,6 +459,7 @@ const OpnameRow = memo(function OpnameRow({
   onSelectProduct: (idx: number, product: Product) => void;
   onUpdateItem: (idx: number, field: keyof Step2Item, value: number | string) => void;
   onRemoveItem: (idx: number) => void;
+  highlightQuery?: string;
   onKeteranganFocus?: (rowKey: string) => void;
   onKeteranganBlur?: () => void;
   canRemove: boolean;
@@ -457,6 +483,7 @@ const OpnameRow = memo(function OpnameRow({
           selectedProductId={item.id_produk}
           products={products}
           onSelect={(p) => onSelectProduct(idx, p)}
+          highlightQuery={highlightQuery}
         />
       </td>
       <td className="px-2 py-2 text-sm text-muted-foreground align-top pt-4">
@@ -600,6 +627,8 @@ function Step2({
   const [filterAreaTabel, setFilterAreaTabel] = useState("all");
   const [filterKategoriTabel, setFilterKategoriTabel] = useState("all");
   const [filterKeteranganTabel, setFilterKeteranganTabel] = useState("all");
+  const [searchTabel, setSearchTabel] = useState("");
+  const deferredSearchTabel = useDeferredValue(searchTabel);
   // Baris yang kolom Keterangannya sedang diedit tetap ditampilkan agar
   // baris tidak hilang satu per satu huruf saat filter Keterangan aktif.
   const [editingKeteranganKey, setEditingKeteranganKey] = useState<string | null>(null);
@@ -683,12 +712,21 @@ function Step2({
   );
 
   const visibleItems = useMemo(() => {
+    const q = deferredSearchTabel.trim().toLowerCase();
     const rows = items
       .map((item, idx) => ({ item, idx }))
       .filter(({ item, idx }) => {
         const rowKey = item.id_produk > 0 ? `p-${item.id_produk}` : `new-${idx}`;
         if (rowKey === editingKeteranganKey) return true;
-        return cocokFilterTampilan(item);
+        if (!cocokFilterTampilan(item)) return false;
+        if (!q) return true;
+        const p = item.id_produk > 0 ? productById.get(item.id_produk) : undefined;
+        if (!p) return false;
+        return (
+          p.nama_produk.toLowerCase().includes(q) ||
+          (p.sku ?? "").toLowerCase().includes(q) ||
+          (p.barcode ?? "").toLowerCase().includes(q)
+        );
       });
     const namaProduk = ({ item }: { item: Step2Item }) => {
       const p = item.id_produk > 0 ? productById.get(item.id_produk) : undefined;
@@ -703,7 +741,7 @@ function Step2({
       const cmp = namaProduk(a).localeCompare(namaProduk(b), "id", { sensitivity: "base" });
       return urutanAbjad === "az" ? cmp : -cmp;
     });
-  }, [items, cocokFilterTampilan, productById, urutanAbjad, editingKeteranganKey]);
+  }, [items, cocokFilterTampilan, productById, urutanAbjad, editingKeteranganKey, deferredSearchTabel]);
 
   // Virtualisasi tabel: hanya baris yang terlihat di viewport yang dirender.
   const parentRef = useRef<HTMLDivElement>(null);
@@ -1666,6 +1704,26 @@ function Step2({
         <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
           Filter Tampilan
         </span>
+        <div className="relative w-full sm:w-56">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            aria-label="Cari nama produk"
+            value={searchTabel}
+            onChange={(e) => setSearchTabel(e.target.value)}
+            placeholder="Cari nama produk..."
+            className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-7 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/20 focus-visible:border-primary"
+          />
+          {searchTabel && (
+            <button
+              type="button"
+              aria-label="Hapus pencarian"
+              onClick={() => setSearchTabel("")}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
         <select
           aria-label="Urutkan abjad"
           value={urutanAbjad}
@@ -1772,6 +1830,7 @@ function Step2({
                   onSelectProduct={handleProductSelect}
                   onUpdateItem={updateItem}
                   onRemoveItem={removeItem}
+                  highlightQuery={deferredSearchTabel}
                   onKeteranganFocus={setEditingKeteranganKey}
                   onKeteranganBlur={handleKeteranganBlur}
                   canRemove={items.length > 1}
