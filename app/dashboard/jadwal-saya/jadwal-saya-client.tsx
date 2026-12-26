@@ -39,7 +39,6 @@ interface ScheduleResponse {
   scheduleId: number | null;
   employeeId: number;
   eligible: boolean;
-  leaveCapacity: number;
   leaveRequests: LeaveBookingRequest[];
   ownLatestRequest: LeaveBookingRequest | null;
   canBookLeave: boolean;
@@ -255,7 +254,6 @@ export default function JadwalSayaClient({
             weekEnd={data.nextWeekEnd}
             employeeId={data.employeeId}
             eligible={data.eligible}
-            capacity={data.leaveCapacity}
             requests={data.leaveRequests}
             ownLatestRequest={data.ownLatestRequest}
             bookingOpen={data.bookingOpen}

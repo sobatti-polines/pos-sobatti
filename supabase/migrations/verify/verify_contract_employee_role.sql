@@ -12,7 +12,6 @@ DECLARE
   v_legacy_request_id bigint;
   v_move_rejected boolean := false;
   v_booking_rejected boolean := false;
-  v_full_rejected boolean := false;
 BEGIN
   SELECT id INTO v_shift_id FROM public.shift_kerja WHERE kode = 'PAGI';
   IF v_shift_id IS NULL THEN
@@ -69,15 +68,9 @@ BEGIN
   INSERT INTO public.permintaan_libur (id_jadwal_mingguan, id_pengguna, tanggal)
   VALUES (v_schedule_id, v_regular_ids[1], v_week);
 
-  BEGIN
-    INSERT INTO public.permintaan_libur (id_jadwal_mingguan, id_pengguna, tanggal)
-    VALUES (v_schedule_id, v_regular_ids[2], v_week);
-  EXCEPTION WHEN OTHERS THEN
-    IF position('Slot libur pada tanggal ini sudah penuh' IN SQLERRM) = 0 THEN
-      RAISE;
-    END IF;
-    v_full_rejected := true;
-  END;
+  -- Libur tanpa batas: pegawai reguler kedua juga boleh libur di tanggal yang sama
+  INSERT INTO public.permintaan_libur (id_jadwal_mingguan, id_pengguna, tanggal)
+  VALUES (v_schedule_id, v_regular_ids[2], v_week);
 
   BEGIN
     INSERT INTO public.permintaan_libur (id_jadwal_mingguan, id_pengguna, tanggal)
@@ -99,7 +92,7 @@ BEGIN
     AND id_pengguna = v_contract_id
     AND tanggal = v_week;
 
-  IF NOT v_move_rejected OR NOT v_booking_rejected OR NOT v_full_rejected THEN
+  IF NOT v_move_rejected OR NOT v_booking_rejected THEN
     RAISE EXCEPTION 'Validasi booking pegawai kontrak tidak berjalan lengkap';
   END IF;
 

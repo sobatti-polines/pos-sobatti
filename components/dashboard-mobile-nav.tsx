@@ -29,6 +29,7 @@ import {
   LogOut,
   TrendingUp,
   Scale,
+  BookOpen,
   Tag,
   ScanLine,
   History,
@@ -103,6 +104,8 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
       active = pathname === "/dashboard";
     } else if (href === "/dashboard/settings") {
       active = pathname.startsWith("/dashboard/settings") && !pathname.startsWith("/dashboard/settings/keuangan");
+    } else if (href === "/dashboard/settings/keuangan") {
+      active = pathname === "/dashboard/settings/keuangan";
     } else {
       active = pathname.startsWith(href);
     }
@@ -355,6 +358,16 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                               <span>Neraca</span>
                               <NavLinkPending />
                             </Link>
+                            <Link href="/dashboard/laporan/jurnal" className={subLinkClass("/dashboard/laporan/jurnal")} onClick={() => setIsOpen(false)}>
+                              <BookOpen className="w-4 h-4" />
+                              <span>Buku Jurnal</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/settings/keuangan/saldo-awal" className={subLinkClass("/dashboard/settings/keuangan/saldo-awal")} onClick={() => setIsOpen(false)}>
+                              <Landmark className="w-4 h-4" />
+                              <span>Saldo Awal &amp; Aset Tetap</span>
+                              <NavLinkPending />
+                            </Link>
                             <Link href="/dashboard/laporan/pergerakan-harga" className={subLinkClass("/dashboard/laporan/pergerakan-harga")} onClick={() => setIsOpen(false)}>
                               <TrendingUp className="w-4 h-4" />
                               <span>Pergerakan Harga</span>
@@ -385,6 +398,13 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                         Kasir & Keuangan
                       </div>
                       <div className="flex flex-col gap-1">
+                        {isFinancial && (
+                          <Link href="/dashboard/settings/keuangan/akun" className={linkClass("/dashboard/settings/keuangan/akun")} onClick={() => setIsOpen(false)}>
+                            <FileText className="w-5 h-5" />
+                            <span>Daftar Akun</span>
+                            <NavLinkPending />
+                          </Link>
+                        )}
                         <Link href="/dashboard/laporan-kasir" className={linkClass("/dashboard/laporan-kasir")} onClick={() => setIsOpen(false)}>
                           <FileText className="w-5 h-5" />
                           <span>Laporan Kas Harian</span>

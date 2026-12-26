@@ -29,6 +29,7 @@ import {
   TrendingUp,
   Scale,
   Landmark,
+  BookOpen,
   Tag,
   Printer,
   History,
@@ -98,6 +99,8 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
       active = pathname === "/dashboard";
     } else if (href === "/dashboard/settings") {
       active = pathname.startsWith("/dashboard/settings") && !pathname.startsWith("/dashboard/settings/keuangan");
+    } else if (href === "/dashboard/settings/keuangan") {
+      active = pathname === "/dashboard/settings/keuangan";
     } else {
       active = pathname.startsWith(href);
     }
@@ -307,6 +310,16 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                       <span>Neraca</span>
                       <NavLinkPending />
                     </Link>
+                    <Link href="/dashboard/laporan/jurnal" className={subLinkClass("/dashboard/laporan/jurnal")}>
+                      <BookOpen className="w-4 h-4" />
+                      <span>Buku Jurnal</span>
+                      <NavLinkPending />
+                    </Link>
+                    <Link href="/dashboard/settings/keuangan/saldo-awal" className={subLinkClass("/dashboard/settings/keuangan/saldo-awal")}>
+                      <Landmark className="w-4 h-4" />
+                      <span>Saldo Awal &amp; Aset Tetap</span>
+                      <NavLinkPending />
+                    </Link>
                     <Link href="/dashboard/laporan/pergerakan-harga" className={subLinkClass("/dashboard/laporan/pergerakan-harga")}>
                       <TrendingUp className="w-4 h-4" />
                       <span>Pergerakan Harga</span>
@@ -337,6 +350,13 @@ export const DashboardSidebar = React.memo(function DashboardSidebar({ role, use
                 Kasir & Keuangan
               </div>
               <div className="flex flex-col gap-1">
+                {isFinancial && (
+                  <Link href="/dashboard/settings/keuangan/akun" className={linkClass("/dashboard/settings/keuangan/akun")}>
+                    <FileText className="w-5 h-5" />
+                    <span className="text-sm">Daftar Akun</span>
+                    <NavLinkPending />
+                  </Link>
+                )}
                 {isFinancial && (
                   <Link href="/dashboard/laporan-kasir" className={linkClass("/dashboard/laporan-kasir")}>
                     <FileText className="w-5 h-5" />

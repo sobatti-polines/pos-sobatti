@@ -200,6 +200,9 @@ export async function getKasBankNonTunai(supabase: SupabaseClient, dateStr: stri
     // abaikan bila tabel belum tersedia
   }
 
+  // Pengeluaran operasional non-tunai (Transfer/QRIS) mengurangi Kas Bank/QRIS
+  bankTotal -= await sumPengeluaranNonTunai(supabase, dateStr);
+
   return bankTotal;
 }
 
@@ -227,163 +230,24 @@ async function sumPengeluaranTunai(
   }
 }
 
-export async function generateNeraca(supabase: SupabaseClient, date: string) {
-  const dateStr = format(new Date(date), "yyyy-MM-dd");
-  const end = `${dateStr}T23:59:59+07:00`;
-
-  // ─── 1. Aset ────────────────────────────────────────────────────────────────
-  // 1a. Kas Kasir (laci) + Kas Admin (operasional) + Kas Bank (non-tunai)
-  const kasKasir = await getKasKasir(supabase, dateStr);
-  const kasAdmin = await getKasAdmin(supabase, dateStr);
-  const kasBank = await getKasBankNonTunai(supabase, dateStr);
-  const totalKas = Number(kasKasir) + Number(kasAdmin) + Number(kasBank);
-
-  // 1b. Piutang Dagang — fitur dihapus, 0
-  const totalPiutang = 0;
-
-  // 1c. Persediaan Barang
-  const { data: inventoryValues } = await supabase
-    .rpc("get_inventory_value_at_date", { p_date: dateStr });
-  const totalInventory = Number(inventoryValues || 0);
-
-  // ─── 2. Kewajiban ───────────────────────────────────────────────────────────
-  // 2a. Hutang Dagang — fitur dihapus, 0
-  const totalHutang = 0;
-
-  // ─── 3. Ekuitas ─────────────────────────────────────────────────────────────
-  const { data: config } = await supabase
-    .from("pengaturan_keuangan")
-    .select("*")
-    .maybeSingle();
-  const modalAwal = Number(config?.modal_awal || 0);
-
-  // Penambahan modal: top-up kas admin dari owner → bagian dari ekuitas
-  let penambahanModal = 0;
+async function sumPengeluaranNonTunai(
+  supabase: SupabaseClient,
+  endDate: string
+) {
   try {
-    const topups = await fetchAllRows(supabase, (db, from, to) =>
-      db
-        .from("kas_admin_topup")
-        .select("jumlah")
-        .lte("tanggal", dateStr)
-        .range(from, to)
-    );
-    penambahanModal = (topups || []).reduce(
-      (acc, r) => acc + Number(r.jumlah || 0),
-      0
-    );
-  } catch {
-    penambahanModal = 0;
-  }
-
-  // Laba ditahan = profit kumulatif + selisih kas (K1-05) + penyesuaian stok (K1-06)
-  const allSales = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("transaksi_keluar")
-      .select("total, pajak_nominal, total_hpp")
-      .eq("status", "berhasil")
-      .lte("tgl_transaksi", end)
-      .range(from, to)
-  );
-
-  const { profit, hppTotal } = (allSales || []).reduce(
-    (acc, s) => {
-      const netRev = Number(s.total || 0) - Number(s.pajak_nominal || 0);
-      acc.profit += netRev - Number(s.total_hpp || 0);
-      acc.hppTotal += Number(s.total_hpp || 0);
-      return acc;
-    },
-    { profit: 0, hppTotal: 0 }
-  );
-
-  // K1-05: Σ selisih kas (null → 0) sampai tanggal laporan
-  const selisihRows = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("saldo_kas_harian")
-      .select("selisih")
-      .lte("tanggal", dateStr)
-      .range(from, to)
-  );
-  const selisihKas = (selisihRows || []).reduce(
-    (acc, r) => acc + Number(r.selisih || 0),
-    0
-  );
-
-  // K1-06: penyesuaian stok = Σ(barang_masuk AKTIF.total) − Σ(detail_retur.jumlah)
-  //                     − (persediaan + Σ total_hpp) — identitas perpetual
-  const purchases = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("barang_masuk")
-      .select("total")
+    const query = supabase
+      .from("pengeluaran")
+      .select("jumlah")
       .eq("status", "AKTIF")
-      .lte("tgl_masuk", dateStr)
-      .range(from, to)
-  );
-  const purchaseTotal = (purchases || []).reduce(
-    (acc, p) => acc + Number(p.total || 0),
-    0
-  );
-
-  const returs = await fetchAllRows(supabase, (db, from, to) =>
-    db
-      .from("retur_pembelian")
-      .select("id")
-      .lte("tgl_retur", dateStr)
-      .range(from, to)
-  );
-  const returIds = (returs || []).map((r) => r.id);
-
-  let returDetailTotal = 0;
-  if (returIds.length > 0) {
-    const returDetails = await fetchAllRows(supabase, (db, from, to) =>
-      db
-        .from("detail_retur_pembelian")
-        .select("jumlah")
-        .in("id_retur", returIds)
-        .range(from, to)
+      .neq("metode_bayar", "Tunai")
+      .lte("tanggal", endDate);
+    const data = await fetchAllRows(supabase, (db, from, to) =>
+      query.range(from, to)
     );
-    returDetailTotal = (returDetails || []).reduce(
-      (acc, d) => acc + Number(d.jumlah || 0),
-      0
-    );
+    return (data || []).reduce((acc, p) => acc + Number(p.jumlah || 0), 0);
+  } catch {
+    return 0;
   }
-
-  const penyesuaianStok =
-    purchaseTotal - returDetailTotal - (totalInventory + hppTotal);
-
-  const labaDitahan = profit + selisihKas + penyesuaianStok;
-  const totalEquity = modalAwal + penambahanModal + labaDitahan;
-
-  const totalAset = totalKas + totalPiutang + totalInventory;
-  const totalKewajiban = totalHutang;
-
-  // K1-07: residual untuk garansi balance (hanya display/audit, tidak ubah ekuitas)
-  const penyesuaianNeraca = totalAset - (totalKewajiban + totalEquity);
-
-  return {
-    tanggal: dateStr,
-    aset: {
-      kas_tunai: Number(kasKasir),
-      kas_admin: Number(kasAdmin),
-      kas_bank: Number(kasBank),
-      kas: totalKas,
-      piutang: totalPiutang,
-      persediaan: totalInventory,
-      total_aset: totalAset,
-    },
-    kewajiban: {
-      hutang: totalHutang,
-      total_kewajiban: totalKewajiban,
-    },
-    ekuitas: {
-      modal_awal: modalAwal,
-      penambahan_modal: penambahanModal,
-      laba_ditahan: labaDitahan,
-      selisih_kas: selisihKas,
-      penyesuaian_stok: penyesuaianStok,
-      total_ekuitas: totalEquity,
-    },
-    penyesuaian_neraca: penyesuaianNeraca,
-  };
 }
 
 // ─── K2-08: Laporan Arus Kas ─────────────────────────────────────────────────

@@ -43,7 +43,7 @@ import {
   type LeaveRequestStatus,
   type ScheduleType,
 } from "./actions";
-import { CONTRACT_ROLE, ROLE_LABELS, normalizeRole } from "@/lib/roles";
+import { ROLE_LABELS, normalizeRole } from "@/lib/roles";
 
 export interface EmployeeOption {
   id: number;
@@ -514,11 +514,6 @@ export default function JadwalKaryawanClient({
   const previousWeek = addDays(weekStart, -7);
   const nextWeek = addDays(weekStart, 7);
   const status = weeklySchedule?.status ?? "BELUM_ADA";
-  const leaveQuotaEmployeeIds = useMemo(
-    () => new Set(employees.filter((employee) => employee.level !== CONTRACT_ROLE).map((employee) => employee.id)),
-    [employees]
-  );
-  const leaveCapacity = Math.max(1, Math.ceil(leaveQuotaEmployeeIds.size / 7));
   const waitingRequests = leaveRequests.filter((request) => request.status === "MENUNGGU");
   const approvedCellKeys = useMemo(
     () =>
@@ -568,11 +563,6 @@ export default function JadwalKaryawanClient({
         pagi: employees.filter((employee) => schedule[cellKey(employee.id, date)] === "PAGI").length + full,
         sore: employees.filter((employee) => schedule[cellKey(employee.id, date)] === "SORE").length + full,
         full,
-        libur: employees.filter(
-          (employee) =>
-            leaveQuotaEmployeeIds.has(employee.id) &&
-            schedule[cellKey(employee.id, date)] === "LIBUR"
-        ).length,
       };
     });
 
@@ -582,13 +572,10 @@ export default function JadwalKaryawanClient({
     for (const day of dailyStats) {
       if (day.pagi < Number(kebutuhanPagi)) warnings.push(`${formatDate(day.date)} shift pagi kurang.`);
       if (day.sore < Number(kebutuhanSore)) warnings.push(`${formatDate(day.date)} shift sore kurang.`);
-      if (day.libur > leaveCapacity) {
-        warnings.push(`${formatDate(day.date)} melebihi batas ${leaveCapacity} pegawai libur.`);
-      }
     }
 
     return { employeeStats, dailyStats, warnings };
-  }, [employees, weekDates, schedule, kebutuhanPagi, kebutuhanSore, leaveCapacity, leaveQuotaEmployeeIds]);
+  }, [employees, weekDates, schedule, kebutuhanPagi, kebutuhanSore]);
 
   const setCell = (employeeId: number, date: string, value: CellValue) => {
     if (approvedCellKeys.has(cellKey(employeeId, date))) return;
@@ -987,7 +974,7 @@ export default function JadwalKaryawanClient({
                 )}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                Maksimal {leaveCapacity} karyawan biasa libur pada hari yang sama. Libur pegawai kontrak tidak memakai kuota.
+                Semua pegawai dapat libur pada hari yang sama tanpa batas.
               </p>
             </div>
           </div>

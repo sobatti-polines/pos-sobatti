@@ -1,7 +1,12 @@
 # Rencana Perbaikan Laporan Neraca
 
-Status: **Tahap 1 (audit) selesai. Belum ada kode yang diubah.**
-Menunggu persetujuan pemilik sebelum Tahap 2.
+Status: **Tahap 1, 2A, 2B, 2C, dan 3 (kode) selesai. Tahap 2D (opsional) belum.**
+Migration baru sudah diuji di Supabase Docker lokal, belum dijalankan di database produksi:
+
+- `supabase/migrations/20261224090000_neraca_rpc_tanggal.sql` (perbaikan batas tanggal RPC persediaan)
+- `supabase/migrations/20261224090100_neraca_saldo_awal.sql` (tabel `saldo_awal_akun`, `aset_tetap`, `kewajiban`, kolom `tanggal_modal_awal`)
+
+Catatan data lama: Neraca akan menampilkan selisih secara jujur di Panel Diagnosa. Saldo lama baru balance setelah owner mengisi Saldo Awal, Aset Tetap, dan Kewajiban di Pengaturan Keuangan > Saldo Awal & Aset Tetap, serta memutuskan perlakuan pembelian dan uang tunai harian.
 
 Objek: CV. Putra Logam Kencana, Semarang.
 Ruang lingkup: **Neraca saja**. Laporan Laba Rugi punya rencana terpisah (`docs/PLAN-LABA-RUGI.md`) dan tidak diubah tanpa izin.
@@ -82,13 +87,13 @@ Kekurangan: menyentuh `process_checkout` dan RPC lain. Risiko paling tinggi di s
 
 | No | Item | Lokasi (file/tabel/halaman) | Alasan | Dampak/Risiko | Status |
 | --- | --- | --- | --- | --- | --- |
-| A1 | `penyesuaianStok` dari ekuitas, termasuk query `barang_masuk`, `retur_pembelian`, `detail_retur_pembelian` di `generateNeraca` | `lib/laporan-keuangan.ts` | Angka penutup tanpa akun; menutupi penyebab selisih | Angka ekuitas berubah; selisih harus dijelaskan Panel Diagnosa | Belum |
-| A2 | Baris "Penyesuaian Neraca" (residual) di layar dan export | `app/dashboard/laporan/neraca/neraca-client.tsx` | Melanggar aturan "dilarang membuat akun penyeimbang otomatis" | Balance harus dicapai, bukan ditampilkan | Belum |
-| A3 | "Selisih Kas (Kumulatif)" sebagai baris di dalam Ekuitas | `neraca-client.tsx`, `lib/laporan-keuangan.ts` | Selisih kas adalah temuan audit kas, bukan modal | Pindah ke Panel Diagnosa / informasi tambahan | Belum |
-| A4 | Tiga baris terpisah Kas Kasir / Kas Admin / Kas Bank di Aset Lancar | `neraca-client.tsx` | Struktur target: Kas dan Bank | Digabung 2 baris; rincian tampil saat diklik | Belum |
-| A5 | Baris "Penambahan Modal (Top-up Owner)" | `neraca-client.tsx` | Struktur target: hanya "Modal" | Digabung ke Modal; rincian saat diklik | Belum |
-| A6 | CaLK "Disusun menggunakan basis kas (cash basis)" | `neraca-client.tsx` | Tidak akurat; HPP memakai AVCO perpetual | Diganti keterangan metode yang benar | Belum |
-| A7 | CaLK "Piutang dan hutang dalam keadaan normal = 0" | `neraca-client.tsx` | Akan salah setelah ada saldo awal hutang/aset tetap | Diganti catatan yang mengikuti data | Belum |
+| A1 | `penyesuaianStok` dari ekuitas, termasuk query `barang_masuk`, `retur_pembelian`, `detail_retur_pembelian` di `generateNeraca` | `lib/laporan-keuangan.ts` | Angka penutup tanpa akun; menutupi penyebab selisih | Angka ekuitas berubah; selisih harus dijelaskan Panel Diagnosa | Selesai |
+| A2 | Baris "Penyesuaian Neraca" (residual) di layar dan export | `app/dashboard/laporan/neraca/neraca-client.tsx` | Melanggar aturan "dilarang membuat akun penyeimbang otomatis" | Balance harus dicapai, bukan ditampilkan | Selesai |
+| A3 | "Selisih Kas (Kumulatif)" sebagai baris di dalam Ekuitas | `neraca-client.tsx`, `lib/laporan-keuangan.ts` | Selisih kas adalah temuan audit kas, bukan modal | Pindah ke Panel Diagnosa / informasi tambahan | Selesai |
+| A4 | Tiga baris terpisah Kas Kasir / Kas Admin / Kas Bank di Aset Lancar | `neraca-client.tsx` | Struktur target: Kas dan Bank | Digabung 2 baris; rincian tampil saat diklik | Selesai |
+| A5 | Baris "Penambahan Modal (Top-up Owner)" | `neraca-client.tsx` | Struktur target: hanya "Modal" | Digabung ke Modal; rincian saat diklik | Selesai |
+| A6 | CaLK "Disusun menggunakan basis kas (cash basis)" | `neraca-client.tsx` | Tidak akurat; HPP memakai AVCO perpetual | Diganti keterangan metode yang benar | Selesai |
+| A7 | CaLK "Piutang dan hutang dalam keadaan normal = 0" | `neraca-client.tsx` | Akan salah setelah ada saldo awal hutang/aset tetap | Diganti catatan yang mengikuti data | Selesai |
 
 Catatan: **tidak ada tabel atau data yang dihapus.** Penghapusan hanya di kode dan tampilan.
 
@@ -98,21 +103,21 @@ Catatan: **tidak ada tabel atau data yang dihapus.** Penghapusan hanya di kode d
 
 | No | Item | Lokasi | Kondisi sekarang → kondisi baru | Dampak/Risiko | Status |
 | --- | --- | --- | --- | --- | --- |
-| B1 | Sumber laba di ekuitas | `lib/laporan-keuangan.ts` | Dihitung ulang (`total − pajak − HPP`) → ambil dari fungsi Laba Rugi yang sama | Neraca wajib mengikuti rumus Laba Rugi yang baru | Belum |
-| B2 | Perlakuan beban operasional | `lib/laporan-keuangan.ts` | Tidak mengurangi ekuitas → mengurangi ekuitas lewat laba bersih | Selisih mengecil sebesar total beban | Belum |
-| B3 | Susunan ekuitas | `lib/laporan-keuangan.ts`, `neraca-client.tsx` | Modal + Top-up + Laba Ditahan + Selisih + Penyesuaian (5 baris) → Modal, Saldo Laba Ditahan, Laba Tahun Ini s/d Bulan Lalu, Laba Bulan Berjalan (4 baris) | Perlu pemisahan per tahun buku | Belum |
-| B4 | Batas tahun buku | `lib/laporan-keuangan.ts` | Semua laba kumulatif → laba sebelum 1 Jan masuk Laba Ditahan; tahun berjalan dipecah 2 baris | Perlu parameter tanggal mulai tahun | Belum |
-| B5 | `modal_awal` | `pengaturan_keuangan`, `app/dashboard/settings/keuangan/` | Satu angka tanpa tanggal → modal dengan tanggal dan rincian | Perubahan skema pengaturan | Belum |
-| B6 | Kas dan Bank | `lib/laporan-keuangan.ts` | 3 akun campur (laci, admin, non-tunai) → Kas (laci + admin) dan Bank (saldo rekening) | Butuh data setoran/penarikan bank | Belum |
-| B7 | Nilai persediaan | RPC `get_inventory_value_at_date` | Snapshot terakhir dengan batas `+1 day` → nilai pada tanggal laporan tanpa toleransi hari | Angka bisa berubah; wajib uji 3 tanggal | Belum |
-| B8 | Piutang Usaha / Piutang Lain-Lain | `lib/laporan-keuangan.ts` | Hardcode 0 → 0 dengan catatan "fitur piutang dihapus", atau baca saldo awal | Jangan tampil seolah ada data | Belum |
-| B9 | Tata letak laporan | `neraca-client.tsx` | 2 kolom tanpa subtotal → 2 kolom dengan subtotal Aset Lancar, Aset Tetap, Jumlah Aktiva, Hutang Lancar, Hutang Jangka Panjang, Modal, Jumlah Pasiva | Perlu tata letak baru; cek manual oleh user | Belum |
-| B10 | Filter tanggal | `neraca-client.tsx` | Tanggal + tombol tampilkan → tetap, ditambah Print Preview | Risiko rendah | Belum |
-| B11 | Export | `neraca-client.tsx` | CSV saja → CSV + Excel + PDF | Pakai `lib/export-utils.ts` (lazy import) | Belum |
-| B12 | Tanggal default halaman | `app/dashboard/laporan/neraca/page.tsx` | Hari ini → akhir bulan berjalan | Risiko rendah | Belum |
-| B13 | Rincian per akun | `neraca-client.tsx`, `actions.ts` | Saldo tidak bisa diklik → setiap saldo bisa diklik untuk lihat transaksi sumber | Perlu query detail per akun | Belum |
-| B14 | Pemeriksaan balance | `lib/laporan-keuangan.ts` | Residual hanya ditampilkan → kembalikan `selisih` + daftar penyebab terukur | Perlu logika diagnosa | Belum |
-| B15 | Nama & alamat di header cetak | `neraca-client.tsx` | Sudah dari `store` → tetap, tambah NPWP dari `pengaturan_keuangan` bila ada | Risiko rendah | Belum |
+| B1 | Sumber laba di ekuitas | `lib/laporan-keuangan.ts` | Dihitung ulang (`total − pajak − HPP`) → ambil dari fungsi Laba Rugi yang sama | Neraca wajib mengikuti rumus Laba Rugi yang baru | Selesai |
+| B2 | Perlakuan beban operasional | `lib/laporan-keuangan.ts` | Tidak mengurangi ekuitas → mengurangi ekuitas lewat laba bersih | Selisih mengecil sebesar total beban | Selesai |
+| B3 | Susunan ekuitas | `lib/laporan-keuangan.ts`, `neraca-client.tsx` | Modal + Top-up + Laba Ditahan + Selisih + Penyesuaian (5 baris) → Modal, Saldo Laba Ditahan, Laba Tahun Ini s/d Bulan Lalu, Laba Bulan Berjalan (4 baris) | Perlu pemisahan per tahun buku | Selesai |
+| B4 | Batas tahun buku | `lib/laporan-keuangan.ts` | Semua laba kumulatif → laba sebelum 1 Jan masuk Laba Ditahan; tahun berjalan dipecah 2 baris | Perlu parameter tanggal mulai tahun | Selesai |
+| B5 | `modal_awal` | `pengaturan_keuangan`, `app/dashboard/settings/keuangan/` | Satu angka tanpa tanggal → modal dengan tanggal dan rincian | Perubahan skema pengaturan | Selesai |
+| B6 | Kas dan Bank | `lib/laporan-keuangan.ts` | 3 akun campur (laci, admin, non-tunai) → Kas (laci + admin) dan Bank (saldo rekening) | Butuh data setoran/penarikan bank | Selesai |
+| B7 | Nilai persediaan | RPC `get_inventory_value_at_date` | Snapshot terakhir dengan batas `+1 day` → nilai pada tanggal laporan tanpa toleransi hari | Angka bisa berubah; wajib uji 3 tanggal | Selesai |
+| B8 | Piutang Usaha / Piutang Lain-Lain | `lib/laporan-keuangan.ts` | Hardcode 0 → 0 dengan catatan "fitur piutang dihapus", atau baca saldo awal | Jangan tampil seolah ada data | Selesai |
+| B9 | Tata letak laporan | `neraca-client.tsx` | 2 kolom tanpa subtotal → 2 kolom dengan subtotal Aset Lancar, Aset Tetap, Jumlah Aktiva, Hutang Lancar, Hutang Jangka Panjang, Modal, Jumlah Pasiva | Perlu tata letak baru; cek manual oleh user | Selesai |
+| B10 | Filter tanggal | `neraca-client.tsx` | Tanggal + tombol tampilkan → tetap, ditambah Print Preview | Risiko rendah | Selesai |
+| B11 | Export | `neraca-client.tsx` | CSV saja → CSV + Excel + PDF | Pakai `lib/export-utils.ts` (lazy import) | Selesai |
+| B12 | Tanggal default halaman | `app/dashboard/laporan/neraca/page.tsx` | Hari ini → akhir bulan berjalan | Risiko rendah | Selesai |
+| B13 | Rincian per akun | `neraca-client.tsx`, `actions.ts` | Saldo tidak bisa diklik → setiap saldo bisa diklik untuk lihat transaksi sumber | Perlu query detail per akun | Selesai |
+| B14 | Pemeriksaan balance | `lib/laporan-keuangan.ts` | Residual hanya ditampilkan → kembalikan `selisih` + daftar penyebab terukur | Perlu logika diagnosa | Selesai |
+| B15 | Nama & alamat di header cetak | `neraca-client.tsx` | Sudah dari `store` → tetap, tambah NPWP dari `pengaturan_keuangan` bila ada | Risiko rendah | Selesai |
 
 ---
 
@@ -120,19 +125,19 @@ Catatan: **tidak ada tabel atau data yang dihapus.** Penghapusan hanya di kode d
 
 | No | Item | Lokasi | Alasan | Dampak/Risiko | Status |
 | --- | --- | --- | --- | --- | --- |
-| C1 | `lib/neraca.ts` (builder neraca) | file baru | Memisahkan neraca dari `laporan-keuangan.ts` yang sudah panjang | Perlu ubah pemanggil di page dan action | Belum |
-| C2 | Tabel `saldo_awal_akun` | migration baru | Sumber resmi Tanah, Bangunan, Kendaraan, Perlengkapan, Pajak Dibayar Dimuka, Biaya Dibayar Dimuka, Piutang Lain-Lain, Hutang | Skema baru; INSERT-only; tidak menghapus data | Belum |
-| C3 | Tabel `aset_tetap` | migration baru | Sumber perolehan, umur ekonomis, nilai residu | Beban penyusutan harus masuk Laba Rugi (perlu izin) | Belum |
-| C4 | Tabel `kewajiban` | migration baru | Sumber Hutang Bank / Usaha / Pajak / Lain-Lain + jatuh tempo | Perlu modul cicilan bila dipakai | Belum |
-| C5 | Halaman "Saldo Awal & Aset Tetap" | `app/dashboard/settings/keuangan/` | Tempat owner mengisi angka yang tidak lahir dari transaksi | Hanya OWNER/ADMIN; wajib `revalidatePath` | Belum |
-| C6 | Panel Diagnosa Selisih | `neraca-client.tsx` | Menjelaskan penyebab bila Aktiva ≠ Pasiva, bukan menutupinya | Perlu pemetaan penyebab | Belum |
-| C7 | Drill-down per akun | `neraca-client.tsx` + action baru | Syarat "saldo bisa diklik untuk rincian transaksi" | Query tambahan, bisa berat | Belum |
-| C8 | Export PDF dan Excel | file baru + `ExportDropdown` | Syarat laporan | Pakai `jspdf-autotable`; jangan static import | Belum |
-| C9 | Print preview A4/F4 | `neraca-client.tsx` | Syarat cetak | CSS print; dicek manual oleh user | Belum |
-| C10 | Penanda sumber akun | tipe data + UI | Tiap akun bertanda "otomatis" atau "manual" | Membantu audit | Belum |
-| C11 | Kolom `tanggal_modal_awal` | `pengaturan_keuangan` | Modal masuk per tanggal | Perubahan skema kecil | Belum |
-| C12 | Tabel `akun`, `jurnal`, `jurnal_detail` | migration baru | Hanya bila Pilihan B disetujui | Menyentuh checkout; risiko tinggi | Belum |
-| C13 | Rekap "Laba Tahun Ini s/d Bulan Lalu" | `lib/neraca.ts` | Syarat struktur | Bergantung pada B1–B4 | Belum |
+| C1 | `lib/neraca.ts` (builder neraca) | file baru | Memisahkan neraca dari `laporan-keuangan.ts` yang sudah panjang | Perlu ubah pemanggil di page dan action | Selesai |
+| C2 | Tabel `saldo_awal_akun` | migration baru | Sumber resmi Tanah, Bangunan, Kendaraan, Perlengkapan, Pajak Dibayar Dimuka, Biaya Dibayar Dimuka, Piutang Lain-Lain, Hutang | Skema baru; INSERT-only; tidak menghapus data | Selesai |
+| C3 | Tabel `aset_tetap` | migration baru | Sumber perolehan, umur ekonomis, nilai residu | Beban penyusutan harus masuk Laba Rugi (perlu izin) | Selesai |
+| C4 | Tabel `kewajiban` | migration baru | Sumber Hutang Bank / Usaha / Pajak / Lain-Lain + jatuh tempo | Perlu modul cicilan bila dipakai | Selesai |
+| C5 | Halaman "Saldo Awal & Aset Tetap" | `app/dashboard/settings/keuangan/` | Tempat owner mengisi angka yang tidak lahir dari transaksi | Hanya OWNER/ADMIN; wajib `revalidatePath` | Selesai |
+| C6 | Panel Diagnosa Selisih | `neraca-client.tsx` | Menjelaskan penyebab bila Aktiva ≠ Pasiva, bukan menutupinya | Perlu pemetaan penyebab | Selesai |
+| C7 | Drill-down per akun | `neraca-client.tsx` + action baru | Syarat "saldo bisa diklik untuk rincian transaksi" | Query tambahan, bisa berat | Selesai |
+| C8 | Export PDF dan Excel | file baru + `ExportDropdown` | Syarat laporan | Pakai `jspdf-autotable`; jangan static import | Selesai |
+| C9 | Print preview A4/F4 | `neraca-client.tsx` | Syarat cetak | CSS print; dicek manual oleh user | Selesai |
+| C10 | Penanda sumber akun | tipe data + UI | Tiap akun bertanda "otomatis" atau "manual" | Membantu audit | Selesai |
+| C11 | Kolom `tanggal_modal_awal` | `pengaturan_keuangan` | Modal masuk per tanggal | Perubahan skema kecil | Selesai |
+| C12 | Tabel `akun`, `jurnal`, `jurnal_detail` | migration baru | Hanya bila Pilihan B disetujui | Menyentuh checkout; risiko tinggi | Sebagian: `akun` (COA referensi) + Buku Jurnal turunan + Uji Silang selesai (25 Des 2026). Posting otomatis & tabel `jurnal`/`jurnal_detail`: belum, risiko tinggi |
+| C13 | Rekap "Laba Tahun Ini s/d Bulan Lalu" | `lib/neraca.ts` | Syarat struktur | Bergantung pada B1–B4 | Selesai |
 
 ---
 
@@ -204,8 +209,9 @@ Dokumen ini. Tidak ada kode diubah.
 9. C2–C5, C11, B5.
 10. Jalankan migration **setelah** backup database.
 
-**Tahap 2D — Opsional (Pilihan B)**
-11. C12: COA + jurnal. Perlu persetujuan terpisah.
+**Tahap 2D — Opsional (Pilihan B), dibagi dua**
+11a. Risiko kecil, selesai 25 Des 2026: tabel `akun` (COA referensi), Buku Jurnal turunan (baca saja, dihitung dari data transaksi), aturan pemetaan akun di `lib/akun.ts`, halaman `/dashboard/laporan/jurnal` (tab Jurnal, Daftar Akun, Uji Silang). Tidak menyentuh checkout/RPC.
+11b. Risiko tinggi, belum dikerjakan: posting jurnal otomatis di RPC, tabel `jurnal` + `jurnal_detail`, jurnal balik saat void, jurnal penutup. Perlu persetujuan terpisah.
 
 Aturan Tahap 2:
 
@@ -248,3 +254,47 @@ Aturan Tahap 2:
 | 8 | QRIS langsung masuk rekening bank? | Perlu jawaban; menentukan pemisahan Kas vs Bank |
 | 9 | Tahun buku 1 Jan–31 Des, atau dari `tanggal_mulai`? | 1 Januari |
 | 10 | Rincian klik: level nota, atau daftar dokumen? | Daftar dokumen |
+
+---
+
+## 11. Catatan Implementasi (24 Des 2026)
+
+Keputusan yang dipakai (default bagian 10):
+
+- Pilihan A: neraca dari Saldo Awal + data operasional.
+- Beban operasional masuk ekuitas lewat laba bersih; laba memakai `hitungLabaRugi`.
+- Modal awal punya tanggal (`tanggal_modal_awal`) dan rincian top-up.
+- Aset tetap memakai angka manual; penyusutan otomatis belum dibuat.
+- Hutang memakai saldo per tanggal (belum ada modul cicilan).
+- Piutang usaha = Rp 0 dengan catatan fitur dihapus.
+- Tahun buku 1 Januari.
+- Rincian klik memakai daftar dokumen (maksimal 150 baris).
+- Kas = kas kasir + kas admin. Bank = transaksi non-tunai, dikurangi pengeluaran non-tunai.
+
+File yang ditambah/diubah:
+
+- Baru: `lib/neraca.ts`, `app/dashboard/laporan/neraca/export-neraca.ts`, `app/dashboard/settings/keuangan/saldo-awal/**`.
+- Diubah: `app/dashboard/laporan/neraca/{page,actions,neraca-client}.tsx`, `lib/laporan-keuangan.ts`, `app/dashboard/settings/keuangan/{page,actions,finance-settings-form}.*`, `app/globals.css`.
+- Sumber persediaan tanggal lampau memakai batas awal hari WIB (`tanggal < (p_date + 1) AT TIME ZONE 'Asia/Jakarta'`).
+- Hutang Pajak = akumulasi `pajak_nominal` transaksi berhasil + data kewajiban jenis PAJAK.
+- Selisih kas hanya tampil sebagai informasi, tidak lagi masuk ekuitas.
+
+Belum diverifikasi manual: tampilan cetak, export file, dan drill-down di browser (sesuai aturan proyek, tidak memakai browser otomatis). Build, lint, dan typecheck lolos.
+
+---
+
+## 12. Catatan Implementasi Tahap 2D Risiko Kecil (25 Des 2026)
+
+Bagian Pilihan B yang diambil tanpa menyentuh checkout, barang masuk, retur, atau RPC inti:
+
+- **`akun` (COA referensi).** Migration `supabase/migrations/20261225090000_akun_coa.sql`: tabel `akun` + 29 akun standar, RLS select untuk authenticated. Hanya `CREATE TABLE` + `INSERT ... ON CONFLICT DO NOTHING`; diuji dua kali di Docker lokal, idempoten. Fallback ke `DAFTAR_AKUN` di `lib/akun.ts` bila migration belum diterapkan.
+- **Kelola Daftar Akun (CRUD).** Halaman `/dashboard/settings/keuangan/akun` (`page.tsx`, `actions.ts`, `akun-client.tsx`) untuk Owner/Admin Keuangan: tambah akun baru, ubah nama/kelompok/saldo normal/keterangan, hapus akun buatan sendiri dengan dialog konfirmasi. Semua akun (termasuk 29 akun standar) bisa diubah nama/kelompok/saldo normal/keterangan dan bisa dihapus; hanya kode akun yang dikunci saat edit karena menjadi identitas akun. Nama akun di Buku Jurnal dan Uji Silang mengikuti master `akun`, sehingga perubahan nama ikut tampil. Semua aksi tercatat di `log_aktivitas`. Tampilan dibuat besar (input tinggi 48px, label dan tombol jelas, pencarian + saring kelompok) untuk pengguna lanjut usia. Tautan menu utama "Daftar Akun" ada langsung di sidebar/mobile nav (bagian Kasir & Keuangan, tidak di dalam submenu), ditambah tombol di tab Daftar Akun Buku Jurnal dan header Pengaturan Keuangan.
+- **Pemetaan akun di satu tempat.** `lib/akun.ts`: konstanta `AKUN` (kode) dan `DAFTAR_AKUN`. Semua laporan memakai kode yang sama.
+- **Buku Jurnal turunan (baca saja).** `lib/buku-jurnal.ts`: entri dihitung dari `transaksi_keluar`, `retur_penjualan`, `barang_masuk`, `retur_pembelian`, `pengeluaran`, `kas_admin_topup`, `pendapatan_lain`. Tidak ada tabel jurnal dan tidak ada posting. Barang masuk dikreditkan ke akun `9002 Pembelian Belum Tercatat` karena pembayaran pembelian belum tercatat di kas/hutang. Selisih pembulatan ke `9001`.
+- **Uji silang.** `lib/uji-silang.ts`: bandingkan saldo jurnal kumulatif (2000-01-01 s/d tanggal) dengan angka Neraca untuk Kas, Bank, Persediaan, Hutang Pajak, Modal, dan Laba Bersih. Hanya membaca.
+- **Halaman `/dashboard/laporan/jurnal`.** Tab Jurnal (filter tanggal, entri + baris debit/kredit), Daftar Akun (COA per kelompok), Uji Silang (hasil cocok/selisih). Hanya Owner/Developer dan Admin Keuangan (`canViewFinancials`).
+- **Menu.** Link "Buku Jurnal" di sidebar dan mobile nav (di bawah Neraca), tombol "Lihat Buku Jurnal" di header Neraca.
+- **Belum diambil (risiko tinggi, perlu persetujuan terpisah):** tabel `jurnal`/`jurnal_detail`, posting otomatis di RPC, jurnal balik saat void, jurnal penutup, kunci periode.
+
+Belum diverifikasi manual di browser: tampilan halaman Buku Jurnal, tab, dan hasil uji silang. Lint, typecheck (tanpa error baru), dan uji migration lolos.
+

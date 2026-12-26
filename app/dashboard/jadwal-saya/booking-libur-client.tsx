@@ -44,7 +44,6 @@ export default function BookingLiburClient({
   weekEnd,
   employeeId,
   eligible,
-  capacity,
   requests,
   ownLatestRequest,
   bookingOpen,
@@ -54,7 +53,6 @@ export default function BookingLiburClient({
   weekEnd: string;
   employeeId: number;
   eligible: boolean;
-  capacity: number;
   requests: LeaveBookingRequest[];
   ownLatestRequest: LeaveBookingRequest | null;
   bookingOpen: boolean;
@@ -121,7 +119,6 @@ export default function BookingLiburClient({
             const dayRequests = requests.filter((request) => request.tanggal === date);
             const ownOnDate = ownActiveRequest?.tanggal === date;
             const isApproved = ownOnDate && ownActiveRequest?.status === "DISETUJUI";
-            const isFull = dayRequests.length >= capacity && !ownOnDate;
             return (
               <div
                 key={date}
@@ -153,7 +150,7 @@ export default function BookingLiburClient({
                   type="button"
                   size="sm"
                   variant={ownOnDate ? "secondary" : "outline"}
-                  disabled={isPending || !bookingOpen || isApproved || isFull}
+                  disabled={isPending || !bookingOpen || isApproved}
                   onClick={() => {
                     if (!scheduleId || ownOnDate) return;
                     mutate(() => saveLeaveRequest(scheduleId, date));
@@ -170,11 +167,9 @@ export default function BookingLiburClient({
                     ? "Disetujui"
                     : ownOnDate
                       ? "Dipilih"
-                      : isFull
-                        ? "Penuh"
-                        : ownActiveRequest
-                          ? "Pindahkan"
-                          : "Pilih"}
+                      : ownActiveRequest
+                        ? "Pindahkan"
+                        : "Pilih"}
                 </Button>
               </div>
             );
@@ -184,7 +179,7 @@ export default function BookingLiburClient({
 
       {!ownActiveRequest && ownLatestRequest?.status === "DITOLAK" && (
         <p className="mt-3 text-sm text-destructive">
-          Permintaan {formatDate(ownLatestRequest.tanggal)} ditolak. Pilih hari lain yang masih tersedia.
+          Permintaan {formatDate(ownLatestRequest.tanggal)} ditolak. Pilih hari libur lain.
         </p>
       )}
     </section>

@@ -85,7 +85,7 @@ export async function GET(request: Request) {
     if (isCurrentWeek && canBookLeave) {
       const { data: draft } = await supabase
         .from("jadwal_mingguan")
-        .select("id, minggu_mulai, status, jadwal_karyawan(id_pengguna, pengguna(level))")
+        .select("id, minggu_mulai, status, jadwal_karyawan(id_pengguna)")
         .eq("minggu_mulai", nextWeekStart)
         .eq("status", "DRAFT")
         .maybeSingle();
@@ -139,18 +139,8 @@ export async function GET(request: Request) {
 
     const participantRows = (draftSchedule?.jadwal_karyawan ?? []) as Array<{
       id_pengguna: number;
-      pengguna: { level?: string } | Array<{ level?: string }> | null;
     }>;
     const participantIds = [...new Set(participantRows.map((row) => Number(row.id_pengguna)))];
-    const leaveQuotaParticipantIds = new Set(
-      participantRows
-        .filter((row) => {
-          const participant = Array.isArray(row.pengguna) ? row.pengguna[0] : row.pengguna;
-          return participant?.level !== CONTRACT_ROLE;
-        })
-        .map((row) => Number(row.id_pengguna))
-    );
-    const leaveCapacity = Math.max(1, Math.ceil(leaveQuotaParticipantIds.size / 7));
 
     const res = NextResponse.json({
       weekStart,
@@ -165,7 +155,6 @@ export async function GET(request: Request) {
       scheduleId: draftSchedule?.id ?? null,
       employeeId: Number(pengguna.id),
       eligible: participantIds.includes(Number(pengguna.id)),
-      leaveCapacity,
       leaveRequests,
       ownLatestRequest,
       canBookLeave,

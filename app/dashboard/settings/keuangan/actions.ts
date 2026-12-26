@@ -8,6 +8,7 @@ import { canViewFinancials } from "@/lib/roles";
 export async function saveFinanceSettings(params: {
   modal_awal: number;
   tanggal_mulai: string;
+  tanggal_modal_awal?: string | null;
   nama_pemilik?: string;
   npwp?: string;
 }) {
@@ -24,6 +25,17 @@ export async function saveFinanceSettings(params: {
   if (!pengguna || !canViewFinancials(pengguna.level))
     return { error: "Akses ditolak — hanya Admin Keuangan/OWNER" };
 
+  const tanggalModalAwal =
+    params.tanggal_modal_awal && /^\d{4}-\d{2}-\d{2}$/.test(params.tanggal_modal_awal)
+      ? params.tanggal_modal_awal
+      : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(params.tanggal_mulai)) {
+    return { error: "Tanggal mulai tidak valid" };
+  }
+  if (!Number.isFinite(params.modal_awal) || params.modal_awal < 0) {
+    return { error: "Modal awal harus berupa angka 0 atau lebih" };
+  }
+
   const { data: existing } = await supabase.from("pengaturan_keuangan").select("id").maybeSingle();
 
   if (existing) {
@@ -32,6 +44,7 @@ export async function saveFinanceSettings(params: {
       .update({
         modal_awal: params.modal_awal,
         tanggal_mulai: params.tanggal_mulai,
+        tanggal_modal_awal: tanggalModalAwal,
         nama_pemilik: params.nama_pemilik,
         npwp: params.npwp,
         updated_at: new Date().toISOString(),
@@ -48,6 +61,7 @@ export async function saveFinanceSettings(params: {
       .insert({
         modal_awal: params.modal_awal,
         tanggal_mulai: params.tanggal_mulai,
+        tanggal_modal_awal: tanggalModalAwal,
         nama_pemilik: params.nama_pemilik,
         npwp: params.npwp,
       });

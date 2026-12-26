@@ -322,3 +322,20 @@
     font-family: monospace !important;
   }
 }
+
+/* ── Neraca print: A4 portrait ── */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  .neraca-print {
+    font-size: 11px;
+  }
+  .neraca-print .print\:block {
+    display: block !important;
+  }
+  .neraca-print .print\:grid {
+    display: grid !important;
+  }
+}

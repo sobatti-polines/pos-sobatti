@@ -12,6 +12,7 @@ import { saveFinanceSettings } from "./actions";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function FinanceSettingsForm({ initialData }: { initialData: any }) {
   const [modalAwal, setModalAwal] = useState(initialData?.modal_awal || 0);
+  const [tanggalModalAwal, setTanggalModalAwal] = useState(initialData?.tanggal_modal_awal || "");
   const [tanggalMulai, setTanggalMulai] = useState(initialData?.tanggal_mulai || getTodayWIB());
   const [namaPemilik, setNamaPemilik] = useState(initialData?.nama_pemilik || "");
   const [npwp, setNpwp] = useState(initialData?.npwp || "");
@@ -29,6 +30,7 @@ export default function FinanceSettingsForm({ initialData }: { initialData: any 
     const res = await saveFinanceSettings({
       modal_awal: Number(modalAwal),
       tanggal_mulai: tanggalMulai,
+      tanggal_modal_awal: tanggalModalAwal || null,
       nama_pemilik: namaPemilik,
       npwp: npwp,
     });
@@ -46,25 +48,36 @@ export default function FinanceSettingsForm({ initialData }: { initialData: any 
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="modal_awal">Modal Awal (Saldo Awal Kas) <span className="text-destructive">*</span></Label>
+          <Label htmlFor="modal_awal">Modal Awal <span className="text-destructive">*</span></Label>
           <RupiahInput
             id="modal_awal"
             value={modalAwal}
             onValueChange={(raw) => setModalAwal(Number(raw))}
             required
           />
-          <p className="text-[10px] text-muted-foreground italic">Saldo kas saat pertama kali menggunakan sistem ini.</p>
+          <p className="text-[10px] text-muted-foreground italic">Nilai modal awal pemilik. Rincian aset dan hutang diisi di menu Saldo Awal &amp; Aset Tetap.</p>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="tanggal_mulai">Tanggal Mulai Usaha / Sistem <span className="text-destructive">*</span></Label>
-          <Input 
-            id="tanggal_mulai" 
-            type="date" 
-            value={tanggalMulai} 
-            onChange={(e) => setTanggalMulai(e.target.value)} 
-            required
-          />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="tanggal_modal_awal">Tanggal Modal Awal</Label>
+            <Input
+              id="tanggal_modal_awal"
+              type="date"
+              value={tanggalModalAwal}
+              onChange={(e) => setTanggalModalAwal(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="tanggal_mulai">Tanggal Mulai Usaha / Sistem <span className="text-destructive">*</span></Label>
+            <Input 
+              id="tanggal_mulai" 
+              type="date" 
+              value={tanggalMulai} 
+              onChange={(e) => setTanggalMulai(e.target.value)} 
+              required
+            />
+          </div>
         </div>
 
         <div className="pt-4 border-t border-border">

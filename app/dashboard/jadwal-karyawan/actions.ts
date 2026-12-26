@@ -123,9 +123,7 @@ function normalizeUniformNotes(
 function validateRowsForPublish(
   rows: ScheduleRowInput[],
   employeeIds: number[],
-  leaveQuotaEmployeeIds: number[],
-  weekDates: string[],
-  capacity: number
+  weekDates: string[]
 ) {
   const byEmployee = new Map<number, ScheduleRowInput[]>();
   for (const id of employeeIds) byEmployee.set(id, []);
@@ -143,19 +141,7 @@ function validateRowsForPublish(
       return "Setiap pegawai wajib memiliki jadwal lengkap Senin sampai Minggu sebelum diterbitkan";
     }
 
-    // Libur opsional — boleh 0 hari (full masuk) sampai 6 hari
-  }
-
-  for (const date of weekDates) {
-    const liburCount = rows.filter(
-      (row) =>
-        row.tanggal === date &&
-        row.tipe_jadwal === "LIBUR" &&
-        leaveQuotaEmployeeIds.includes(row.id_pengguna)
-    ).length;
-    if (liburCount > capacity) {
-      return `Jumlah pegawai libur pada ${date} melebihi batas ${capacity} orang`;
-    }
+    // Libur opsional tanpa batas — boleh semua pegawai libur di hari yang sama
   }
 
   return null;
@@ -254,21 +240,6 @@ export async function saveWeeklySchedule(input: SaveWeeklyScheduleInput) {
   ])];
   if (employeeIds.length === 0) return { error: "Belum ada pegawai aktif untuk dijadwalkan" };
 
-  const { data: employeeRoles, error: employeeRolesError } = await supabase
-    .from("pengguna")
-    .select("id, level")
-    .in("id", employeeIds);
-  if (employeeRolesError) {
-    console.error("Failed to fetch employee roles for leave capacity:", employeeRolesError);
-    return { error: "Gagal membaca role pegawai" };
-  }
-  const roleByEmployee = new Map(
-    (employeeRoles ?? []).map((employee) => [Number(employee.id), employee.level])
-  );
-  const leaveQuotaEmployeeIds = employeeIds.filter(
-    (id) => roleByEmployee.get(id) !== CONTRACT_ROLE
-  );
-
   const relevantRows = (input.rows ?? [])
     .filter((row) => employeeIds.includes(Number(row.id_pengguna)))
     .filter((row) => weekDates.includes(row.tanggal));
@@ -287,7 +258,6 @@ export async function saveWeeklySchedule(input: SaveWeeklyScheduleInput) {
   const completeRowsError = validateCompleteRows(normalizedRows, employeeIds, weekDates);
   if (completeRowsError) return { error: completeRowsError };
 
-  const capacity = Math.max(1, Math.ceil(leaveQuotaEmployeeIds.length / 7));
   const { data: leaveRequests, error: leaveRequestError } = existing
     ? await supabase
         .from("permintaan_libur")
@@ -318,13 +288,7 @@ export async function saveWeeklySchedule(input: SaveWeeklyScheduleInput) {
     if ((leaveRequests ?? []).some((request) => request.status === "MENUNGGU")) {
       return { error: "Selesaikan semua permintaan libur yang masih menunggu sebelum menerbitkan jadwal" };
     }
-    const validationError = validateRowsForPublish(
-      normalizedRows,
-      employeeIds,
-      leaveQuotaEmployeeIds,
-      weekDates,
-      capacity
-    );
+    const validationError = validateRowsForPublish(normalizedRows, employeeIds, weekDates);
     if (validationError) return { error: validationError };
   }
 
