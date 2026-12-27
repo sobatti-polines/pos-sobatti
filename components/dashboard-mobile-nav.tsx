@@ -43,6 +43,7 @@ import {
   Coins,
   DollarSign,
   ClipboardCheck,
+  PackageSearch,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -340,11 +341,18 @@ export const DashboardMobileNav = React.memo(function DashboardMobileNav({ role,
                           <NavLinkPending />
                         </Link>
                         {isFinancial && (
-                          <Link href="/dashboard/laporan/analisis-produk" className={subLinkClass("/dashboard/laporan/analisis-produk")} onClick={() => setIsOpen(false)}>
-                            <BarChart3 className="w-4 h-4" />
-                            <span>Analisis Produk</span>
-                            <NavLinkPending />
-                          </Link>
+                          <>
+                            <Link href="/dashboard/laporan/analisis-produk" className={subLinkClass("/dashboard/laporan/analisis-produk")} onClick={() => setIsOpen(false)}>
+                              <BarChart3 className="w-4 h-4" />
+                              <span>Analisis Produk</span>
+                              <NavLinkPending />
+                            </Link>
+                            <Link href="/dashboard/laporan/kartu-stok" className={subLinkClass("/dashboard/laporan/kartu-stok")} onClick={() => setIsOpen(false)}>
+                              <PackageSearch className="w-4 h-4" />
+                              <span>Kartu Stok</span>
+                              <NavLinkPending />
+                            </Link>
+                          </>
                         )}
                         {isFinancial && (
                           <>

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useMemo, useTransition, useDeferredValue, useEffect, useRef } from "react";
+import Link from "next/link";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Plus, PackageOpen, PackagePlus, X, AlertCircle, Check, Loader2, Edit2, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, Upload, ChevronsUpDown, Search, Percent, Wand2 } from "lucide-react";
+import { Plus, PackageOpen, PackagePlus, PackageSearch, X, AlertCircle, Check, Loader2, Edit2, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, Upload, ChevronsUpDown, Search, Percent, Wand2 } from "lucide-react";
 import { useTable } from "@/hooks/use-table";
 import DataTable, { type Column, type FilterDef, type DeleteModalConfig } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -1102,6 +1103,15 @@ export default function InventoryClient({
     key: "actions", header: "", className: "xl:pr-6", headerClassName: "w-[80px] xl:pr-6", mobileHide: true,
     render: (p) => (
       <div className="flex justify-end gap-2 xl:gap-1">
+        {canViewFinancials && (
+          <Tooltip label="Lihat kartu stok">
+            <Button asChild variant="outline" size="icon" aria-label="Kartu Stok" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10">
+              <Link href={`/dashboard/laporan/kartu-stok?produk=${p.id}`} onClick={(e) => e.stopPropagation()}>
+                <PackageSearch className="h-4 w-4" />
+              </Link>
+            </Button>
+          </Tooltip>
+        )}
         {p.id_produk_master !== null && (
           <Tooltip label="Isi stok paket dari produk master">
             <Button variant="outline" size="icon" aria-label="Isi Stok Paket" className="h-11 w-11 xl:h-8 xl:w-8 xl:border-transparent xl:bg-transparent text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={(e) => { e.stopPropagation(); setFillPaketModal({ open: true, product: p, qty: "1", totalBerat: "", error: "" }); }} disabled={editingId !== null}>

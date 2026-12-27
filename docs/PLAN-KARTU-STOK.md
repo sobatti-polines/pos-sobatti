@@ -1,6 +1,6 @@
 # Rencana Laporan Kartu Stok
 
-Status: **rencana, belum ada kode yang ditulis**.
+Status: **Tahap 1 dan Tahap 2 selesai (26-12-2026)**. File migration Tahap 1 dan Tahap 2 sudah dibuat dan diuji di PostgreSQL lokal, tetapi belum dijalankan ke Supabase produksi.
 
 Acuan tampilan: screenshot "LAPORAN KARTU STOCK" dari aplikasi lama (CV. PUTRA LOGAM KENCANA - SEMARANG). Rencana ini meniru susunan kolom dan bentuk cetaknya, tetapi mengambil data dari database POS sekarang.
 
@@ -356,6 +356,6 @@ Batas aman: satu laporan hanya satu produk. Untuk periode sangat panjang (> 2 ta
 | 3 | Menu sidebar/mobile nav, tombol dari Inventaris, guard akses | Rendah | 30 menit |
 | 4 | Cetak A4 landscape + CSV/Excel | Sedang | 1–2 jam |
 | 5 | Indeks tambahan (bila kurang), uji angka dengan data Docker lokal, cek saldo akhir = `produk.stok + stok_gudang` | Sedang | 1–2 jam |
-| 6 | Tahap 2 ledger `mutasi_stok` + backfill + update RPC stok (butuh persetujuan terpisah) | Tinggi | 4–6 jam |
+| 6 | ~~Tahap 2 ledger `mutasi_stok` + backfill + update RPC stok~~ (file migration dibuat, diuji lokal; belum dijalankan ke produksi) | Tinggi | selesai |
 
 Urutan: **0 → 1 → 2 → 3 → 4 → 5**, lalu putuskan **6**.
