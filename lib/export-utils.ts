@@ -218,8 +218,8 @@ export interface GroupedPDFExportOptions extends PDFExportOptions {
 
 /**
  * Export PDF laporan bergaya buku besar: dikelompokkan per grup (mis. supplier),
- * tiap grup punya header kotak, baris data, sub-total, dan total keseluruhan.
- * Default A4 landscape dengan garis tipis agar mudah dibaca.
+ * tiap grup punya banner gelap, baris data belang, sub-total, dan total keseluruhan.
+ * Default A4 landscape dengan huruf besar dan garis tegas agar mudah dibaca.
  */
 export const exportGroupedToPDF = async (
   filename: string,
@@ -240,19 +240,19 @@ export const exportGroupedToPDF = async (
 
   // Kop laporan
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(25, 25, 25);
-  doc.text(title.toUpperCase(), mx, 14);
+  doc.setFontSize(17);
+  doc.setTextColor(20, 42, 74);
+  doc.text(title.toUpperCase(), mx, 15);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(90, 90, 95);
+  doc.setFontSize(9.5);
+  doc.setTextColor(65, 70, 80);
   const subtitle = options?.subtitle ?? `Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })} ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
-  doc.text(subtitle, pw - mx, 14, { align: "right" });
+  doc.text(subtitle, pw - mx, 15, { align: "right" });
 
-  doc.setDrawColor(60, 60, 65);
-  doc.setLineWidth(0.4);
-  doc.line(mx, 18, pw - mx, 18);
+  doc.setDrawColor(20, 42, 74);
+  doc.setLineWidth(0.8);
+  doc.line(mx, 20, pw - mx, 20);
 
   const totalCol = Math.max(0, headers.indexOf(options?.totalColumnHeader ?? "Total Biaya"));
   const colCount = headers.length;
@@ -264,12 +264,17 @@ export const exportGroupedToPDF = async (
   const summaryRow = (label: string, total: string, grand = false) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cells: any[] = [];
-    const labelStyle = grand
-      ? { halign: "right" as const, fontStyle: "bold" as const, fillColor: [45, 55, 72], textColor: [255, 255, 255], fontSize: 8.5 }
-      : { halign: "right" as const, fontStyle: "bold" as const };
-    const totalStyle = grand
-      ? { halign: "right" as const, fontStyle: "bold" as const, fillColor: [45, 55, 72], textColor: [255, 255, 255], fontSize: 8.5 }
-      : { halign: "right" as const, fontStyle: "bold" as const };
+    const summaryFill = grand ? [20, 42, 74] : [219, 228, 240];
+    const summaryText = grand ? [255, 255, 255] : [18, 30, 48];
+    const labelStyle = {
+      halign: "right" as const,
+      fontStyle: "bold" as const,
+      fillColor: summaryFill,
+      textColor: summaryText,
+      fontSize: grand ? 10.5 : 9.5,
+      cellPadding: { top: 2.6, bottom: 2.6, left: 2.5, right: 2.5 },
+    };
+    const totalStyle = { ...labelStyle };
 
     if (totalCol > 0) {
       cells.push({ content: label, colSpan: totalCol, styles: labelStyle });
@@ -278,32 +283,46 @@ export const exportGroupedToPDF = async (
     }
     cells.push({ content: total, styles: totalStyle });
     for (let i = totalCol + 1; i < colCount; i++) {
-      cells.push({ content: "", styles: grand ? { fillColor: [45, 55, 72] } : {} });
+      cells.push({ content: "", styles: { fillColor: summaryFill } });
     }
     return cells;
   };
 
-  for (const group of groups) {
+  groups.forEach((group, groupIdx) => {
+    // Jarak kosong antar supplier agar batas kelompok langsung terlihat.
+    if (groupIdx > 0) {
+      body.push([{
+        content: "",
+        colSpan: colCount,
+        styles: { fillColor: [255, 255, 255], cellPadding: 0, minCellHeight: 3.5, lineWidth: 0 },
+      }]);
+    }
     body.push([{
       content: group.title.toUpperCase(),
       colSpan: colCount,
       styles: {
-        fillColor: [232, 236, 241],
-        textColor: [25, 25, 25],
+        fillColor: [24, 52, 92],
+        textColor: [255, 255, 255],
         fontStyle: "bold",
-        fontSize: 8.5,
+        fontSize: 11,
         halign: options?.groupHeaderAlign ?? "left",
-        cellPadding: { top: 2.4, bottom: 2.4, left: 2.5, right: 2.5 },
+        cellPadding: { top: 3, bottom: 3, left: 3, right: 3 },
+        lineColor: [14, 32, 60],
+        lineWidth: { top: 0.6, right: 0.2, bottom: 0.2, left: 0.2 },
       },
     }]);
-    for (const row of group.rows) {
+    group.rows.forEach((row, rowIdx) => {
+      const rowFill = rowIdx % 2 === 1 ? [240, 244, 249] : [255, 255, 255];
       body.push(row.map((cell, idx) => ({
         content: cell,
-        styles: align[idx] ? { halign: align[idx] } : {},
+        styles: {
+          fillColor: rowFill,
+          ...(align[idx] ? { halign: align[idx] } : {}),
+        },
       })));
-    }
+    });
     body.push(summaryRow(group.summaryLabel, group.summaryTotal));
-  }
+  });
   if (options?.grandTotal != null) {
     body.push(summaryRow(options.grandTotalLabel ?? "Total Keseluruhan", options.grandTotal, true));
   }
@@ -318,35 +337,37 @@ export const exportGroupedToPDF = async (
   autoTable(doc, {
     head: [headers],
     body,
-    startY: 23,
-    margin: { left: mx, right: mx, top: 23, bottom: 14 },
-    theme: "plain",
+    startY: 26.5,
+    margin: { left: mx, right: mx, top: 26.5, bottom: 15 },
+    theme: "grid",
     showHead: "everyPage",
     styles: {
       font: "helvetica",
-      fontSize: 7.5,
-      cellPadding: { top: 1.7, bottom: 1.7, left: 2, right: 2 },
+      fontSize: 9.5,
+      cellPadding: { top: 2.2, bottom: 2.2, left: 2.2, right: 2.2 },
+      minCellHeight: 7.5,
       valign: "middle",
-      textColor: [35, 35, 35],
+      textColor: [25, 25, 30],
       overflow: "linebreak",
-      lineColor: [205, 210, 216],
-      lineWidth: { top: 0, right: 0, bottom: 0.15, left: 0 },
+      lineColor: [178, 186, 196],
+      lineWidth: { top: 0.12, right: 0.12, bottom: 0.12, left: 0.12 },
     },
     headStyles: {
-      fillColor: [242, 244, 247],
-      textColor: [25, 25, 25],
+      fillColor: [30, 58, 98],
+      textColor: [255, 255, 255],
       fontStyle: "bold",
-      fontSize: 7.5,
-      lineColor: [120, 125, 130],
-      lineWidth: { top: 0.2, right: 0, bottom: 0.35, left: 0 },
-      cellPadding: { top: 2, bottom: 2, left: 2, right: 2 },
+      fontSize: 9.5,
+      minCellHeight: 9,
+      lineColor: [18, 38, 68],
+      lineWidth: { top: 0.3, right: 0.15, bottom: 0.4, left: 0.15 },
+      cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 },
     },
     columnStyles,
     didDrawPage() {
       // garis atas tabel di tiap halaman
-      doc.setDrawColor(60, 60, 65);
-      doc.setLineWidth(0.2);
-      doc.line(mx, 21, pw - mx, 21);
+      doc.setDrawColor(20, 42, 74);
+      doc.setLineWidth(0.4);
+      doc.line(mx, 23.5, pw - mx, 23.5);
     },
   });
 
@@ -355,10 +376,10 @@ export const exportGroupedToPDF = async (
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.5);
-    doc.setTextColor(110, 110, 115);
-    if (options?.footer) doc.text(options.footer, mx, ph - 8);
-    doc.text(`Halaman ${page} dari ${totalPages}`, pw - mx, ph - 8, { align: "right" });
+    doc.setFontSize(9);
+    doc.setTextColor(75, 80, 90);
+    if (options?.footer) doc.text(options.footer, mx, ph - 9);
+    doc.text(`Halaman ${page} dari ${totalPages}`, pw - mx, ph - 9, { align: "right" });
   }
 
   doc.save(`${filename}.pdf`);

@@ -419,9 +419,9 @@ export default function StockInHistoryClient({
         ];
       });
       return {
-        title: name,
+        title: `Supplier: ${name}`,
         rows,
-        summaryLabel: `Sub-Total ${name}`,
+        summaryLabel: `Sub-Total Supplier ${name}`,
         summaryTotal: formatIDR(total),
       };
     });
@@ -429,7 +429,7 @@ export default function StockInHistoryClient({
     const grandTotal = activeData.reduce((sum, h) => sum + Number(h.total_cost ?? h.total), 0);
     // Lebar kolom (mm) untuk A4 landscape; kolom Produk memakai sisa lebar
     const totalIdx = headers.indexOf("Total Biaya");
-    const columnWidths: Record<number, number> = { 0: 23, 1: 30, 2: 32, 4: 16, [totalIdx]: 34, [totalIdx + 1]: 24 };
+    const columnWidths: Record<number, number> = { 0: 26, 1: 31, 2: 33, 4: 17, [totalIdx]: 37, [totalIdx + 1]: 26 };
     const columnAlign: Record<number, "left" | "center" | "right"> = {
       0: "center",
       4: "right",
@@ -449,7 +449,8 @@ export default function StockInHistoryClient({
         columnWidths,
         columnAlign,
         subtitle: `Dicetak: ${new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}`,
-        footer: `${filteredData.length} transaksi`,
+        footer: `${filteredData.length} transaksi · ${sortedGroups.length} supplier`,
+        groupHeaderAlign: "left",
       }
     );
   };
