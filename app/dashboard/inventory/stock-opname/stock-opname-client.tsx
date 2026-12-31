@@ -416,6 +416,7 @@ interface Step2Item {
   stok_fisik_gudang: number;
   klasifikasi: string;
   keterangan: string;
+  dihitung?: boolean;
 }
 
 function emptyOpnameRow(): Step2Item {
@@ -427,6 +428,7 @@ function emptyOpnameRow(): Step2Item {
     stok_fisik_gudang: 0,
     klasifikasi: "",
     keterangan: "",
+    dihitung: false,
   };
 }
 
@@ -804,7 +806,7 @@ function Step2({
     // Baris kosong belum berisi produk, jadi tidak perlu memicu auto-save.
     setItems((prev) => [
       ...prev,
-      { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "" },
+      { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "", dihitung: false },
     ]);
   };
 
@@ -837,7 +839,15 @@ function Step2({
   const updateItem = useCallback((idx: number, field: keyof Step2Item, value: number | string) => {
     setDirty(true);
     setItems((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
+      prev.map((item, i) =>
+        i === idx
+          ? {
+              ...item,
+              [field]: value,
+              ...((field === "stok_fisik" || field === "stok_fisik_gudang") && { dihitung: true }),
+            }
+          : item
+      )
     );
   }, [setItems]);
 
@@ -861,6 +871,7 @@ function Step2({
           stok_fisik_gudang: p.stok_gudang ?? 0,
           klasifikasi: "",
           keterangan: "",
+          dihitung: false,
         }));
       // Buang baris kosong (id_produk = 0) agar daftar rapi.
       return [...prev.filter((i) => i.id_produk > 0), ...baru];
@@ -902,6 +913,7 @@ function Step2({
         stok_fisik_gudang: i.stok_fisik_gudang,
         klasifikasi: i.klasifikasi || null,
         keterangan: i.keterangan,
+        dihitung: i.dihitung !== false,
       }));
 
   const validasiLokal = (validItems: Step2Item[]): string | null => {
@@ -970,6 +982,7 @@ function Step2({
               id: srv.id ?? it.id,
               stok_sistem: srv.stok_sistem,
               stok_sistem_gudang: srv.stok_sistem_gudang,
+              dihitung: it.dihitung === true ? true : (srv.dihitung ?? it.dihitung),
             }
           : it;
       });
@@ -1001,11 +1014,14 @@ function Step2({
       }
       savedOk = true;
       syncMissingFromResult(res);
+      const unchanged = itemsRef.current === snapshot;
       if ("items" in res && Array.isArray(res.items)) {
         const merged = res.items as Step2Item[];
-        if (merged.length > 0) mergeServerItems(merged);
+        if (merged.length > 0) {
+          if (unchanged) replaceItemsKeepOrphans(merged);
+          else mergeServerItems(merged);
+        }
       }
-      const unchanged = itemsRef.current === snapshot;
       if (unchanged) {
         setDirty(false);
         // eslint-disable-next-line react-hooks/immutability
@@ -1036,7 +1052,7 @@ function Step2({
         }, 300);
       }
     }
-  }, [sesi.id, mergeServerItems, syncMissingFromResult]);
+  }, [sesi.id, mergeServerItems, replaceItemsKeepOrphans, syncMissingFromResult]);
 
   useEffect(() => {
     autoSaveRef.current = autoSave;
@@ -1169,6 +1185,7 @@ function Step2({
                 // Fisik awal mengikuti stok sistem; owner cukup mengubah yang beda.
                 stok_fisik: product.stok ?? 0,
                 stok_fisik_gudang: product.stok_gudang ?? 0,
+                dihitung: false,
               }
             : item
         );
@@ -1199,10 +1216,11 @@ function Step2({
         items: validItems.map((i) => ({
           id_produk: i.id_produk,
           stok_fisik: i.stok_fisik,
-          stok_fisik_gudang: i.stok_fisik_gudang,
-          klasifikasi: i.klasifikasi || null,
-          keterangan: i.keterangan,
-        })),
+        stok_fisik_gudang: i.stok_fisik_gudang,
+        klasifikasi: i.klasifikasi || null,
+        keterangan: i.keterangan,
+        dihitung: i.dihitung !== false,
+      })),
       });
       if (saveRes?.error) {
         setServerError(saveRes.error);
@@ -1483,6 +1501,7 @@ function Step2({
         stok_fisik_gudang: fisikGudang,
         klasifikasi: "",
         keterangan: ket,
+        dihitung: true,
       });
       added++;
     }
@@ -2452,7 +2471,7 @@ export default function StockOpnameClient({
   const [sesi, setSesi] = useState<SesiInfo | null>(initialSesi || null);
   const [items, setItems] = useState<Step2Item[]>(
     initialItems && initialItems.length > 0 
-      ? initialItems 
+      ? initialItems.map((it) => ({ ...it, dihitung: it.dihitung !== false }))
       : []
   );
   const [loading, setLoading] = useState(false);
@@ -2484,7 +2503,7 @@ export default function StockOpnameClient({
       `/dashboard/inventory/stock-opname?id_sesi=${res.id}`
     );
     setItems([
-      { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "" },
+      { id_produk: 0, stok_sistem: 0, stok_sistem_gudang: 0, stok_fisik: 0, stok_fisik_gudang: 0, klasifikasi: "", keterangan: "", dihitung: false },
     ]);
     setStep(2);
     setLoading(false);

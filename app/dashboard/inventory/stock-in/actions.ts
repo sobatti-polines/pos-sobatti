@@ -145,9 +145,6 @@ export async function addStockIn(
     if (prod.id_produk_master) {
       return { error: `Produk "${row.id_produk}" adalah produk paket — gunakan menu "Isi Stok Paket" di halaman Inventaris` };
     }
-    if (prod.hitung_stok === false) {
-      return { error: `Produk "${prod.nama_produk}" tidak terhitung stoknya — tidak bisa ditambahkan ke barang masuk` };
-    }
     if (!prod.conversion_ratio || prod.conversion_ratio < 1) {
       return { error: `Produk ID ${row.id_produk} belum memiliki rasio konversi yang valid` };
     }

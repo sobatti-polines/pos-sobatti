@@ -45,7 +45,6 @@ export default async function StockInHistoryPage() {
       db
         .from("produk")
         .select("id, nama_produk, conversion_ratio")
-        .eq("hitung_stok", true)
         .order("nama_produk")
         .range(from, to)
     ).catch((e) => {

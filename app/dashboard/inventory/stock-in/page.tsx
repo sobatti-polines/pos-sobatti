@@ -28,7 +28,6 @@ export default async function StockInPage({
         .select(
           "id, nama_produk, barcode, default_purchase_unit, conversion_ratio, satuan(id, nama)"
         )
-        .eq("hitung_stok", true)
         .is("id_produk_master", null)
         .order("nama_produk")
         .range(from, to)

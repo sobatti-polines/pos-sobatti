@@ -1175,7 +1175,7 @@ export default function InventoryClient({
         onConfirm: handleDeleteConfirm,
         onCancel: () => { setDeleteTarget(null); setErrorMsg(""); },
         isPending, error: errorMsg,
-        secondaryAction: errorMsg && errorMsg.includes("riwayat") ? {
+        secondaryAction: errorMsg && errorMsg.includes("riwayat") && !errorMsg.includes("riwayat penjualan") ? {
           label: "Hapus Paksa & Riwayat",
           onClick: handleForceDelete
         } : undefined

@@ -82,6 +82,17 @@ export async function createSesiOpname(input: {
   const err = requireAdmin(pengguna);
   if (err) return { error: err };
 
+  const { data: existingDraft } = await supabase
+    .from("sesi_stok_opname")
+    .select("id, no_sesi")
+    .eq("status", "DRAFT")
+    .limit(1);
+  if (existingDraft && existingDraft.length > 0) {
+    return {
+      error: `Masih ada sesi stok opname DRAFT (${existingDraft[0].no_sesi}). Selesaikan atau batalkan sesi tersebut dulu.`,
+    };
+  }
+
   const tgl = input.tgl_sesi || todayStr();
   const no_sesi = await generateNoSesi(supabase, tgl);
 
@@ -99,6 +110,9 @@ export async function createSesiOpname(input: {
 
   if (error) {
     console.error("Create sesi opname error:", error);
+    if (error.code === "23505") {
+      return { error: "Masih ada sesi stok opname DRAFT. Selesaikan atau batalkan sesi tersebut dulu." };
+    }
     return { error: "Gagal membuat sesi opname: " + error.message };
   }
 
@@ -129,6 +143,7 @@ export type OpnameDraftItem = {
   stok_fisik_gudang: number;
   klasifikasi: string;
   keterangan: string;
+  dihitung: boolean;
 };
 
 async function fetchOpnameItems(
@@ -144,10 +159,11 @@ async function fetchOpnameItems(
     stok_fisik_gudang: number | null;
     klasifikasi: string | null;
     keterangan: string | null;
+    dihitung: boolean | null;
   }>(supabase, (db, from, to) =>
     db
       .from("stok_opname")
-      .select("id, id_produk, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang, klasifikasi, keterangan")
+      .select("id, id_produk, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang, klasifikasi, keterangan, dihitung")
       .eq("id_sesi", id_sesi)
       .order("id")
       .range(from, to)
@@ -162,6 +178,7 @@ async function fetchOpnameItems(
     stok_fisik_gudang: r.stok_fisik_gudang ?? 0,
     klasifikasi: r.klasifikasi || "",
     keterangan: r.keterangan || "",
+    dihitung: r.dihitung !== false,
   }));
 }
 
@@ -173,6 +190,7 @@ export async function saveOpnameDraft(input: {
     stok_fisik_gudang: number;
     klasifikasi?: string | null;
     keterangan?: string;
+    dihitung?: boolean;
   }>;
 }) {
   const { supabase, pengguna } = await getAuthUser();
@@ -243,6 +261,7 @@ export async function saveOpnameDraft(input: {
         stok_fisik_gudang: item.stok_fisik_gudang,
         klasifikasi: item.klasifikasi || null,
         keterangan: item.keterangan || null,
+        dihitung: item.dihitung !== false,
       })),
     }
   );
@@ -299,23 +318,25 @@ export async function saveOpnameDraft(input: {
     id_produk: number;
     stok_fisik: number | null;
     stok_fisik_gudang: number | null;
+    dihitung: boolean | null;
   }>(supabase, (db, from, to) =>
     db
       .from("stok_opname")
-      .select("id, id_produk, stok_fisik, stok_fisik_gudang")
+      .select("id, id_produk, stok_fisik, stok_fisik_gudang, dihitung")
       .eq("id_sesi", input.id_sesi)
       .order("id")
       .range(from, to)
   );
   const existingByProduk = new Map<
     number,
-    { id: number; stok_fisik: number | null; stok_fisik_gudang: number | null }
+    { id: number; stok_fisik: number | null; stok_fisik_gudang: number | null; dihitung: boolean | null }
   >();
   for (const r of existingRows ?? []) {
     existingByProduk.set(r.id_produk, {
       id: r.id,
       stok_fisik: r.stok_fisik,
       stok_fisik_gudang: r.stok_fisik_gudang,
+      dihitung: r.dihitung,
     });
   }
 
@@ -325,8 +346,39 @@ export async function saveOpnameDraft(input: {
     const stokSistemGudang = produk?.stok_gudang ?? 0;
     const hargaSnap = produk?.harga_pokok_avco ?? 0;
     const existing = existingByProduk.get(item.id_produk);
+    const dihitung = item.dihitung !== false;
+
+    if (existing && !dihitung) {
+      // Baris belum dihitung: segarkan snapshot ke stok terkini, selisih 0.
+      const saveError = (
+        await supabase
+          .from("stok_opname")
+          .update({
+            tgl_opname: todayStr(),
+            stok_sistem: stokSistem,
+            stok_fisik: stokSistem,
+            selisih: 0,
+            stok_sistem_gudang: stokSistemGudang,
+            stok_fisik_gudang: stokSistemGudang,
+            selisih_gudang: 0,
+            klasifikasi: item.klasifikasi || null,
+            harga_pokok_snap: hargaSnap,
+            keterangan: item.keterangan || null,
+            id_pengguna: pengguna!.id,
+            dihitung: false,
+          })
+          .eq("id", existing.id)
+      ).error;
+      if (saveError) {
+        console.error("Save draft opname error:", saveError);
+        return { error: "Gagal menyimpan draft: " + saveError.message };
+      }
+      continue;
+    }
+
     const fisikBerubah =
       !existing ||
+      existing.dihitung === false ||
       Number(existing.stok_fisik) !== item.stok_fisik ||
       (existing.stok_fisik_gudang === null
         ? null
@@ -354,20 +406,23 @@ export async function saveOpnameDraft(input: {
       continue;
     }
 
-    const selisih = item.stok_fisik - stokSistem;
-    const selisihGudang = item.stok_fisik_gudang - stokSistemGudang;
+    const fisikDisplay = dihitung ? item.stok_fisik : stokSistem;
+    const fisikGudang = dihitung ? item.stok_fisik_gudang : stokSistemGudang;
+    const selisih = fisikDisplay - stokSistem;
+    const selisihGudang = fisikGudang - stokSistemGudang;
     const fields = {
       tgl_opname: todayStr(),
       stok_sistem: stokSistem,
-      stok_fisik: item.stok_fisik,
+      stok_fisik: fisikDisplay,
       selisih,
       stok_sistem_gudang: stokSistemGudang,
-      stok_fisik_gudang: item.stok_fisik_gudang,
+      stok_fisik_gudang: fisikGudang,
       selisih_gudang: selisihGudang,
       klasifikasi: item.klasifikasi || null,
       harga_pokok_snap: hargaSnap,
       keterangan: item.keterangan || null,
       id_pengguna: pengguna!.id,
+      dihitung,
     };
 
     const { error: saveError } = existing
@@ -531,9 +586,17 @@ export async function hapusBarisOpname(id_baris: number) {
     return { error: "Hanya baris dari sesi DRAFT yang bisa dihapus" };
   }
 
-  await supabase.from("stok_opname").delete().eq("id", id_baris);
+  const { error: deleteError } = await supabase.from("stok_opname").delete().eq("id", id_baris);
+  if (deleteError) {
+    console.error("Hapus baris opname error:", deleteError);
+    return { error: "Gagal menghapus baris opname: " + deleteError.message };
+  }
+
+  const admin = await createAdminClient();
+  await admin.rpc("recalc_sesi_stok_opname", { p_id_sesi: baris.id_sesi });
 
   revalidatePath("/dashboard/inventory/stock-opname");
+  revalidatePath("/dashboard/inventory/stock-opname/history");
   return { success: true };
 }
 

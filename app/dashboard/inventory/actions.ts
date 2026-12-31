@@ -39,6 +39,14 @@ async function requireProductEditor() {
   return ok;
 }
 
+async function recalcSesiOpname(ids: Array<string | null | undefined>) {
+  const unik = [...new Set(ids.filter((v): v is string => !!v))];
+  for (const id_sesi of unik) {
+    const { error } = await supabaseAdmin.rpc("recalc_sesi_stok_opname", { p_id_sesi: id_sesi });
+    if (error) console.error("Gagal hitung ulang total sesi opname:", id_sesi, error);
+  }
+}
+
 /** Produk yang masih tercatat di sesi stok opname DRAFT tidak boleh dihapus. */
 async function cekProdukDiOpnameDraft(ids: number[]): Promise<string | null> {
   const { data, error } = await supabaseAdmin
@@ -431,6 +439,19 @@ export async function deleteProduct(id: number) {
     return { error: "Produk tidak bisa dihapus karena masih menjadi master dari produk paket" };
   }
 
+  // Produk yang sudah pernah terjual tidak boleh dihapus agar riwayat transaksi tetap utuh.
+  const { data: salesRefs, error: salesError } = await supabaseAdmin
+    .from("detail_transaksi_keluar")
+    .select("id")
+    .eq("id_produk", id)
+    .limit(1);
+  if (salesError) {
+    return { error: "Gagal memeriksa riwayat penjualan: " + salesError.message };
+  }
+  if (salesRefs && salesRefs.length > 0) {
+    return { error: "Produk sudah pernah terjual sehingga tidak dapat dihapus. Riwayat penjualan harus dipertahankan." };
+  }
+
   // Bersihkan riwayat AVCO produk (paket atau master) sebelum hapus
   await supabase.from("riwayat_avco").delete().eq("id_produk", id);
 
@@ -466,7 +487,25 @@ export async function forceDeleteProduct(id: number) {
   const draftRefError = await cekProdukDiOpnameDraft([id]);
   if (draftRefError) return { error: draftRefError };
 
+  // Produk yang sudah pernah terjual tidak boleh dihapus paksa, termasuk detail transaksinya.
+  const { data: salesRefs, error: salesError } = await supabaseAdmin
+    .from("detail_transaksi_keluar")
+    .select("id")
+    .eq("id_produk", id)
+    .limit(1);
+  if (salesError) {
+    return { error: "Gagal memeriksa riwayat penjualan: " + salesError.message };
+  }
+  if (salesRefs && salesRefs.length > 0) {
+    return { error: "Produk sudah pernah terjual sehingga tidak dapat dihapus. Riwayat penjualan harus dipertahankan." };
+  }
+
   const supabase = await createClient();
+
+  const { data: opnameRefs } = await supabaseAdmin
+    .from("stok_opname")
+    .select("id_sesi")
+    .eq("id_produk", id);
 
   const { data: oldProduct } = await supabase
     .from("produk")
@@ -474,31 +513,17 @@ export async function forceDeleteProduct(id: number) {
     .eq("id", id)
     .single();
 
-  // Hapus paksa: bersihkan semua referensi produk lebih dulu, termasuk
-  // riwayat penjualan aktif, retur, opname, barang masuk, dan perpindahan.
+  // Hapus paksa hanya untuk produk yang belum pernah terjual. Riwayat penjualan
+  // tidak pernah dihapus dari sini; referensi lain dibersihkan lebih dulu.
   // Produk paket yang memakai produk ini sebagai master dilepas jadi produk biasa.
-  const { data: detailRows } = await supabase
-    .from("detail_transaksi_keluar")
-    .select("id")
-    .eq("id_produk", id);
-  const detailIds = (detailRows ?? []).map((d) => d.id).filter((v): v is number => v != null);
-
   const cleanupErrors: string[] = [];
   const cleanup = async (label: string, run: () => PromiseLike<{ error: { message: string } | null }>) => {
     const res = await run();
     if (res.error) cleanupErrors.push(`${label}: ${res.error.message}`);
   };
 
-  if (detailIds.length > 0) {
-    await cleanup("detail retur penjualan", () =>
-      supabaseAdmin.from("detail_retur_penjualan").delete().in("id_detail_transaksi", detailIds)
-    );
-  }
   await cleanup("detail retur penjualan", () =>
     supabaseAdmin.from("detail_retur_penjualan").delete().eq("id_produk", id)
-  );
-  await cleanup("riwayat penjualan", () =>
-    supabaseAdmin.from("detail_transaksi_keluar").delete().eq("id_produk", id)
   );
   await cleanup("riwayat retur pembelian", () =>
     supabaseAdmin.from("detail_retur_pembelian").delete().eq("id_produk", id)
@@ -537,6 +562,9 @@ export async function forceDeleteProduct(id: number) {
     return { error: "Gagal menghapus produk: " + error.message };
   }
 
+  // Baris stok_opname produk ini ikut terhapus: hitung ulang total sesi.
+  await recalcSesiOpname((opnameRefs ?? []).map((r) => r.id_sesi));
+
   await logActivity(supabase, {
     aksi: "DELETE",
     entitas: "produk",
@@ -563,6 +591,11 @@ export async function deleteProducts(ids: number[]) {
 
   const supabase = await createClient();
 
+  const { data: opnameRefs } = await supabaseAdmin
+    .from("stok_opname")
+    .select("id_sesi")
+    .in("id_produk", uniqueIds);
+
   // Ambil data lama untuk keperluan log
   const { data: oldProducts } = await supabase
     .from("produk")
@@ -573,30 +606,31 @@ export async function deleteProducts(ids: number[]) {
   const namesOf = (prodIds: number[]) =>
     prodIds.map((id) => oldMap.get(id)?.nama_produk ?? `#${id}`);
 
-  // 1. Hapus massal bersifat paksa: bersihkan semua referensi produk
-  //    (riwayat penjualan, barang masuk, opname, retur, perpindahan) lebih dulu.
-  const { data: detailRows } = await supabaseAdmin
+  // Produk yang sudah pernah terjual tidak boleh dihapus, termasuk lewat hapus massal.
+  const { data: salesRefs, error: salesError } = await supabaseAdmin
     .from("detail_transaksi_keluar")
-    .select("id")
+    .select("id_produk")
     .in("id_produk", uniqueIds);
-  const detailIds = (detailRows ?? []).map((d) => d.id).filter((v): v is number => v != null);
+  if (salesError) {
+    return { error: "Gagal memeriksa riwayat penjualan: " + salesError.message };
+  }
+  const soldIds = [...new Set((salesRefs ?? []).map((r) => r.id_produk).filter((v): v is number => v != null))];
+  if (soldIds.length > 0) {
+    return {
+      error: `Produk berikut sudah pernah terjual dan tidak dapat dihapus: ${namesOf(soldIds).join(", ")}. Riwayat penjualan harus dipertahankan.`,
+    };
+  }
 
+  // 1. Hapus massal hanya untuk produk yang belum pernah terjual; riwayat penjualan
+  //    tidak dihapus. Referensi lain (barang masuk, opname, retur, perpindahan) dibersihkan lebih dulu.
   const cleanupErrors: string[] = [];
   const cleanup = async (label: string, run: () => PromiseLike<{ error: { message: string } | null }>) => {
     const res = await run();
     if (res.error) cleanupErrors.push(`${label}: ${res.error.message}`);
   };
 
-  if (detailIds.length > 0) {
-    await cleanup("detail retur penjualan", () =>
-      supabaseAdmin.from("detail_retur_penjualan").delete().in("id_detail_transaksi", detailIds)
-    );
-  }
   await cleanup("detail retur penjualan", () =>
     supabaseAdmin.from("detail_retur_penjualan").delete().in("id_produk", uniqueIds)
-  );
-  await cleanup("riwayat penjualan", () =>
-    supabaseAdmin.from("detail_transaksi_keluar").delete().in("id_produk", uniqueIds)
   );
   await cleanup("riwayat retur pembelian", () =>
     supabaseAdmin.from("detail_retur_pembelian").delete().in("id_produk", uniqueIds)
@@ -639,6 +673,9 @@ export async function deleteProducts(ids: number[]) {
     }
     return { error: "Gagal menghapus produk" };
   }
+
+  // Baris stok_opname produk ini ikut terhapus: hitung ulang total sesi.
+  await recalcSesiOpname((opnameRefs ?? []).map((r) => r.id_sesi));
 
   await logActivity(supabase, {
     aksi: "DELETE",
