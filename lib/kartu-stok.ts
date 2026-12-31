@@ -153,6 +153,12 @@ interface EventInternal {
   sumber: string;
   idReferensi: string | number | null;
   catatan: string | null;
+  // titik opname: saldo sebelum dan sesudah hitung fisik
+  isPivot?: boolean;
+  pivotDisplay?: number;
+  pivotGudang?: number;
+  pivotSnapDisplay?: number;
+  pivotSnapGudang?: number;
   // hasil simulasi
   qtyGudang: number;
   qtyDisplay: number;
@@ -200,7 +206,7 @@ export async function getKartuStok(
   const { data: produkData, error: produkError } = await supabase
     .from("produk")
     .select(
-      "id, nama_produk, sku, hitung_stok, stok, stok_gudang, harga_pokok_avco, id_produk_master, satuan(nama)"
+      "id, nama_produk, sku, hitung_stok, stok, stok_gudang, harga_pokok_avco, harga_modal, id_produk_master, satuan(nama)"
     )
     .eq("id", idProduk)
     .maybeSingle();
@@ -223,11 +229,12 @@ export async function getKartuStok(
     avco_saat_ini: num(p.harga_pokok_avco),
   };
   const idProdukMaster: number | null = p.id_produk_master ?? null;
+  const hppFallback = num(p.harga_modal) > 0 ? num(p.harga_modal) : null;
 
   // Tahap 2: baca ledger mutasi_stok lebih dulu bila tersedia dan sudah terisi.
   const ledger = await ambilMutasiStok(supabase, idProduk);
   if (ledger && ledger.length > 0) {
-    return susunDariLedger(supabase, produk, idProdukMaster, start, end, ledger);
+    return susunDariLedger(supabase, produk, idProdukMaster, start, end, ledger, hppFallback);
   }
 
   const gagal: string[] = [];
@@ -899,7 +906,7 @@ export async function getKartuStok(
     }
   }
 
-  return finalisasiKartuStok(produk, idProdukMaster, start, end, events, gagal);
+  return finalisasiKartuStok(produk, idProdukMaster, start, end, events, gagal, hppFallback);
 }
 
 interface MutasiStokRow {
@@ -1000,7 +1007,8 @@ async function susunDariLedger(
   idProdukMaster: number | null,
   start: string,
   end: string,
-  rows: MutasiStokRow[]
+  rows: MutasiStokRow[],
+  hppFallback: number | null
 ): Promise<KartuStokResult> {
   const pelangganIds = new Set<number>();
   const supplierIds = new Set<number>();
@@ -1010,20 +1018,64 @@ async function susunDariLedger(
     if (r.id_supplier != null) supplierIds.add(Number(r.id_supplier));
     if (r.id_pengguna != null) penggunaIds.add(Number(r.id_pengguna));
   }
-  const [pelangganMap, supplierMap, penggunaMap] = await Promise.all([
+  const [pelangganMap, supplierMap, penggunaMap, opnameRes] = await Promise.all([
     ambilNamaMap(supabase, "pelanggan", "id", "nama_pelanggan", pelangganIds),
     ambilNamaMap(supabase, "supplier", "id", "nama_supplier", supplierIds),
     ambilNamaMap(supabase, "pengguna", "id", "nama", penggunaIds),
+    supabase
+      .from("stok_opname")
+      .select(
+        `id, tgl_opname, selisih, selisih_gudang, klasifikasi, keterangan, harga_pokok_snap,
+         created_at, dihitung, stok_sistem, stok_sistem_gudang, stok_fisik, stok_fisik_gudang,
+         sesi_stok_opname!inner(id, no_sesi, status, tgl_sesi, applied_at, keterangan)`
+      )
+      .eq("id_produk", produk.id)
+      .eq("sesi_stok_opname.status", "SELESAI")
+      .not("id_sesi", "is", null)
+      .order("created_at", { ascending: true }),
   ]);
 
-  const events: EventInternal[] = rows.map((r, index) => {
-    const tsMs = new Date(r.tanggal).getTime();
+  const hppEfektif = (value: number | null): number | null => {
+    if (value != null && value > 0) return value;
+    if (hppFallback != null) return hppFallback;
+    return value;
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const opnameList = (opnameRes.data ?? []) as any[];
+  const pivotRaw =
+    [...opnameList]
+      .reverse()
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .find((o: any) => o.dihitung !== false && o.stok_fisik != null && o.stok_fisik_gudang != null) ?? null;
+  const pivotSesi = pivotRaw
+    ? Array.isArray(pivotRaw.sesi_stok_opname)
+      ? pivotRaw.sesi_stok_opname[0]
+      : pivotRaw.sesi_stok_opname
+    : null;
+  const pivotNoSesi = pivotSesi?.no_sesi ? String(pivotSesi.no_sesi) : null;
+
+  const events: EventInternal[] = [];
+  let urutan = 0;
+
+  for (const r of rows) {
     const jenisKode = String(r.jenis || "").toUpperCase();
+    const isPivotLedger =
+      pivotRaw != null &&
+      jenisKode === "STOK OPNAME" &&
+      ((pivotNoSesi != null && String(r.no_dokumen ?? "").trim() === pivotNoSesi) ||
+        Number(r.id_referensi) === Number(pivotRaw.id));
+    if (isPivotLedger) continue;
+
+    const tsMs = new Date(r.tanggal).getTime();
     const isPindah = jenisKode.includes("PINDAH");
     const qty = num(r.qty);
     const totalDelta = isPindah ? 0 : qty;
-    const arah: ArahMutasi = isPindah ? "PINDAH" : qty >= 0 ? "MASUK" : "KELUAR";
     const punyaSplit = r.qty_gudang != null && r.qty_display != null;
+    const splitOnlyOpname =
+      jenisKode === "STOK OPNAME" && qty === 0 && (num(r.qty_gudang) !== 0 || num(r.qty_display) !== 0);
+    const arah: ArahMutasi =
+      isPindah || splitOnlyOpname ? "PINDAH" : qty >= 0 ? "MASUK" : "KELUAR";
     const pakaiDisplayDulu = !isPindah && !punyaSplit && qty < 0;
     const gudangDelta = punyaSplit
       ? num(r.qty_gudang)
@@ -1047,18 +1099,18 @@ async function susunDariLedger(
     if (!keterangan) {
       keterangan = penggunaNama ? `${label} · ${penggunaNama}` : label;
     }
-    let hppSebelum = nullableNum(r.avco_sebelum);
-    const hppSesudah = nullableNum(r.avco_sesudah);
+    let hppSebelum = hppEfektif(nullableNum(r.avco_sebelum));
+    const hppSesudah = hppEfektif(nullableNum(r.avco_sesudah));
     if (isPindah && hppSebelum == null && hppSesudah == null) {
-      hppSebelum = produk.avco_saat_ini;
+      hppSebelum = hppEfektif(produk.avco_saat_ini);
     }
-    return {
+    events.push({
       key: `ledger-${r.id}`,
       tsMs,
       tanggal: tanggalWib(tsMs),
       jam: jamWib(tsMs),
       prioritas: prioritasLedger(jenisKode),
-      urutan: index,
+      urutan: urutan++,
       jenis: label,
       no_dokumen: noDok,
       keterangan,
@@ -1083,10 +1135,72 @@ async function susunDariLedger(
       saldoDisplay: 0,
       saldoTotal: 0,
       avcoSetelah: null,
-    };
-  });
+    });
+  }
 
-  return finalisasiKartuStok(produk, idProdukMaster, start, end, events, []);
+  if (pivotRaw && pivotSesi) {
+    const snapDisplay = num(pivotRaw.stok_sistem);
+    const snapGudang = num(pivotRaw.stok_sistem_gudang);
+    const fisikDisplay = num(pivotRaw.stok_fisik);
+    const fisikGudang = num(pivotRaw.stok_fisik_gudang);
+    const deltaTotal = bersih(fisikDisplay + fisikGudang - snapDisplay - snapGudang);
+    const tsMs = waktuMs(
+      pivotRaw.created_at ?? pivotRaw.tgl_opname ?? pivotSesi.tgl_sesi
+    );
+    const noDok = pivotNoSesi || `OPNAME-${pivotRaw.id}`;
+    const ket = [
+      pivotRaw.klasifikasi ? String(pivotRaw.klasifikasi) : null,
+      pivotRaw.keterangan
+        ? String(pivotRaw.keterangan)
+        : pivotSesi.keterangan
+          ? String(pivotSesi.keterangan)
+          : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const hppPivot =
+      hppEfektif(nullableNum(pivotRaw.harga_pokok_snap)) ??
+      hppEfektif(produk.avco_saat_ini);
+    events.push({
+      key: `opname-pivot-${pivotRaw.id}`,
+      tsMs,
+      tanggal: tanggalWib(tsMs),
+      jam: jamWib(tsMs),
+      prioritas: PRIORITAS.opname,
+      urutan: urutan++,
+      jenis: "STOK OPNAME",
+      no_dokumen: noDok,
+      keterangan: ket || "Penyesuaian stok opname",
+      pelanggan_supplier: null,
+      arah: deltaTotal > 0.0001 ? "MASUK" : deltaTotal < -0.0001 ? "KELUAR" : "PINDAH",
+      totalDelta: deltaTotal,
+      qtyPindah: 0,
+      gudangDelta: bersih(fisikGudang - snapGudang),
+      displayDelta: bersih(fisikDisplay - snapDisplay),
+      pakaiDisplayDulu: false,
+      avcoKey: null,
+      hppSebelum: hppPivot,
+      hppSesudah: hppPivot,
+      avcoLangsung: null,
+      hppFallback: null,
+      sumber: "stok_opname",
+      idReferensi: pivotRaw.id,
+      catatan: null,
+      isPivot: true,
+      pivotDisplay: fisikDisplay,
+      pivotGudang: fisikGudang,
+      pivotSnapDisplay: snapDisplay,
+      pivotSnapGudang: snapGudang,
+      qtyGudang: 0,
+      qtyDisplay: 0,
+      saldoGudang: 0,
+      saldoDisplay: 0,
+      saldoTotal: 0,
+      avcoSetelah: null,
+    });
+  }
+
+  return finalisasiKartuStok(produk, idProdukMaster, start, end, events, [], hppFallback);
 }
 
 function finalisasiKartuStok(
@@ -1095,7 +1209,8 @@ function finalisasiKartuStok(
   start: string,
   end: string,
   events: EventInternal[],
-  gagal: string[]
+  gagal: string[],
+  hppFallback: number | null
 ): KartuStokResult {
   // ── Urutkan & hitung saldo ───────────────────────────────────────────────
   events.sort((a, b) => {
@@ -1105,18 +1220,58 @@ function finalisasiKartuStok(
     return a.key.localeCompare(b.key);
   });
 
-  // Saldo total bertambat ke stok terkini: total awal = stok kini - jumlah semua mutasi.
-  const sumAll = events.reduce((acc, e) => acc + e.totalDelta, 0);
-  const openingTotal = bersih(produk.total_saat_ini - sumAll);
+  const hppEfektif = (value: number | null): number | null => {
+    if (value != null && value > 0) return value;
+    if (hppFallback != null) return hppFallback;
+    return value;
+  };
+
+  const pivotIndex = events.findIndex((e) => e.isPivot);
+  let openingTotal: number;
+  if (pivotIndex >= 0) {
+    // Saldo sebelum opname bertambat ke snapshot sistem saat opname dihitung.
+    let sumBefore = 0;
+    for (let i = 0; i < pivotIndex; i++) sumBefore += events[i].totalDelta;
+    const pivotEv = events[pivotIndex];
+    const snapTotal = num(pivotEv.pivotSnapDisplay) + num(pivotEv.pivotSnapGudang);
+    openingTotal = bersih(snapTotal - sumBefore);
+  } else {
+    // Saldo total bertambat ke stok terkini: total awal = stok kini - jumlah semua mutasi.
+    const sumAll = events.reduce((acc, e) => acc + e.totalDelta, 0);
+    openingTotal = bersih(produk.total_saat_ini - sumAll);
+  }
   const awalDisplay = Math.max(openingTotal, 0);
   const awalGudang = bersih(openingTotal - awalDisplay);
 
   let total = openingTotal;
   let gudang = awalGudang;
   let display = awalDisplay;
-  let avcoBerjalan: number | null = produk.avco_saat_ini;
+  let avcoBerjalan: number | null = hppEfektif(produk.avco_saat_ini) ?? produk.avco_saat_ini;
 
   for (const ev of events) {
+    if (ev.isPivot) {
+      const prevGudang = gudang;
+      const prevDisplay = display;
+      const prevTotal = total;
+      gudang = bersih(ev.pivotGudang ?? 0);
+      display = bersih(ev.pivotDisplay ?? 0);
+      total = bersih(gudang + display);
+      ev.totalDelta = bersih(total - prevTotal);
+      ev.qtyGudang = bersih(gudang - prevGudang);
+      ev.qtyDisplay = bersih(display - prevDisplay);
+      ev.gudangDelta = ev.qtyGudang;
+      ev.displayDelta = ev.qtyDisplay;
+      ev.arah =
+        ev.totalDelta > 0.0001 ? "MASUK" : ev.totalDelta < -0.0001 ? "KELUAR" : "PINDAH";
+      ev.qtyPindah = 0;
+      ev.saldoGudang = bersih(gudang);
+      ev.saldoDisplay = bersih(display);
+      ev.saldoTotal = bersih(total);
+      if (ev.hppSesudah != null) avcoBerjalan = ev.hppSesudah;
+      ev.avcoSetelah = avcoBerjalan;
+      continue;
+    }
+
     if (ev.pakaiDisplayDulu) {
       const q = -ev.totalDelta;
       const dariDisplay = Math.min(Math.max(display, 0), q);
@@ -1143,6 +1298,62 @@ function finalisasiKartuStok(
     ev.avcoSetelah = avcoBerjalan;
   }
 
+  // Selisih akibat edit stok manual yang tidak punya dokumen: tampilkan sebagai
+  // baris penyesuaian bila periode mencakup hari ini, supaya saldo akhir = stok sistem.
+  const hariIni = tanggalWib(Date.now());
+  let adaPenyesuaian = false;
+  if (end >= hariIni) {
+    const adjDisplay = bersih(produk.stok_display_saat_ini - display);
+    const adjGudang = bersih(produk.stok_gudang_saat_ini - gudang);
+    const adjTotal = bersih(adjDisplay + adjGudang);
+    if (
+      Math.abs(adjDisplay) > 0.01 ||
+      Math.abs(adjGudang) > 0.01 ||
+      Math.abs(produk.total_saat_ini - total) > 0.01
+    ) {
+      const lastTs = events.length > 0 ? events[events.length - 1].tsMs : 0;
+      const nowMs = Math.max(Date.now(), lastTs + 1);
+      const hppAdj = hppEfektif(produk.avco_saat_ini) ?? avcoBerjalan;
+      const adjEvent: EventInternal = {
+        key: "penyesuaian-stok-manual",
+        tsMs: nowMs,
+        tanggal: tanggalWib(nowMs),
+        jam: jamWib(nowMs),
+        prioritas: 9,
+        urutan: urutanTerakhir(events),
+        jenis: "PENYESUAIAN STOK",
+        no_dokumen: "PENYESUAIAN",
+        keterangan: "Selisih stok manual yang belum tercatat di riwayat",
+        pelanggan_supplier: null,
+        arah: adjTotal > 0.0001 ? "MASUK" : adjTotal < -0.0001 ? "KELUAR" : "PINDAH",
+        totalDelta: adjTotal,
+        qtyPindah: 0,
+        gudangDelta: adjGudang,
+        displayDelta: adjDisplay,
+        pakaiDisplayDulu: false,
+        avcoKey: null,
+        hppSebelum: hppAdj,
+        hppSesudah: hppAdj,
+        avcoLangsung: null,
+        hppFallback: null,
+        sumber: "penyesuaian",
+        idReferensi: null,
+        catatan: null,
+        qtyGudang: adjGudang,
+        qtyDisplay: adjDisplay,
+        saldoGudang: bersih(gudang + adjGudang),
+        saldoDisplay: bersih(display + adjDisplay),
+        saldoTotal: bersih(total + adjTotal),
+        avcoSetelah: avcoBerjalan,
+      };
+      events.push(adjEvent);
+      gudang = adjEvent.saldoGudang;
+      display = adjEvent.saldoDisplay;
+      total = adjEvent.saldoTotal;
+      adaPenyesuaian = true;
+    }
+  }
+
   // ── Susun baris periode ──────────────────────────────────────────────────
   const sebelum = events.filter((e) => e.tanggal < start);
   const dalamPeriode = events.filter((e) => e.tanggal >= start && e.tanggal <= end);
@@ -1152,7 +1363,9 @@ function finalisasiKartuStok(
     gudang: ev ? ev.saldoGudang : awalGudang,
     display: ev ? ev.saldoDisplay : awalDisplay,
     total: ev ? ev.saldoTotal : openingTotal,
-    avco: ev ? ev.avcoSetelah : produk.avco_saat_ini,
+    avco: ev
+      ? ev.avcoSetelah
+      : hppEfektif(produk.avco_saat_ini) ?? produk.avco_saat_ini,
   });
 
   const awal = keadaan(sebelum[sebelum.length - 1]);
@@ -1188,7 +1401,9 @@ function finalisasiKartuStok(
     };
   });
 
-  const nilaiAkhir = bersih(akhir.total * num(akhir.avco ?? produk.avco_saat_ini));
+  const avcoNilai = num(akhir.avco ?? produk.avco_saat_ini);
+  const avcoNilaiEfektif = avcoNilai > 0 ? avcoNilai : hppFallback ?? avcoNilai;
+  const nilaiAkhir = bersih(akhir.total * avcoNilaiEfektif);
 
   // ── Catatan kaki ─────────────────────────────────────────────────────────
   const catatan: string[] = [];
@@ -1203,6 +1418,16 @@ function finalisasiKartuStok(
   if (events.some((e) => e.pakaiDisplayDulu && e.tanggal >= start && e.tanggal <= end)) {
     catatan.push(
       "Untuk penjualan lama, stok display dikurangi lebih dulu; bila tidak cukup, sisanya diambil dari gudang (sama seperti saat checkout). Saldo gudang dan display adalah perkiraan."
+    );
+  }
+  if (pivotIndex >= 0) {
+    catatan.push(
+      "Saldo gudang dan display sejak stok opname mengikuti hasil hitung fisik opname."
+    );
+  }
+  if (adaPenyesuaian) {
+    catatan.push(
+      "Ada penyesuaian stok manual yang belum tercatat di riwayat; ditampilkan sebagai baris PENYESUAIAN STOK."
     );
   }
   if (openingTotal < 0) {
@@ -1223,7 +1448,7 @@ function finalisasiKartuStok(
       "Produk ini adalah produk paket. Mutasi isi stok paket dari produk master tidak selalu tercatat per transaksi."
     );
   }
-  if (events.some((e) => e.arah === "PINDAH")) {
+  if (events.some((e) => e.arah === "PINDAH" && e.sumber !== "mutasi_stok")) {
     catatan.push(
       "HPP untuk pindah barang ditampilkan satu angka AVCO saat ini karena pindah barang tidak mengubah AVCO."
     );
@@ -1245,4 +1470,8 @@ function finalisasiKartuStok(
     total_bersih: bersih(totalMasuk - totalKeluar),
     catatan,
   };
+}
+
+function urutanTerakhir(events: EventInternal[]): number {
+  return events.reduce((max, e) => Math.max(max, e.urutan), -1) + 1;
 }
