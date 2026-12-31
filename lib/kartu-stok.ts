@@ -27,6 +27,7 @@ export interface KartuStokProduk {
   stok_gudang_saat_ini: number;
   total_saat_ini: number;
   avco_saat_ini: number;
+  updated_at: string | null;
 }
 
 export interface KartuStokBaris {
@@ -206,7 +207,7 @@ export async function getKartuStok(
   const { data: produkData, error: produkError } = await supabase
     .from("produk")
     .select(
-      "id, nama_produk, sku, hitung_stok, stok, stok_gudang, harga_pokok_avco, harga_modal, id_produk_master, satuan(nama)"
+      "id, nama_produk, sku, hitung_stok, stok, stok_gudang, harga_pokok_avco, harga_modal, id_produk_master, satuan(nama), updated_at"
     )
     .eq("id", idProduk)
     .maybeSingle();
@@ -227,6 +228,7 @@ export async function getKartuStok(
     stok_gudang_saat_ini: num(p.stok_gudang),
     total_saat_ini: num(p.stok) + num(p.stok_gudang),
     avco_saat_ini: num(p.harga_pokok_avco),
+    updated_at: p.updated_at ?? null,
   };
   const idProdukMaster: number | null = p.id_produk_master ?? null;
   const hppFallback = num(p.harga_modal) > 0 ? num(p.harga_modal) : null;
@@ -1060,9 +1062,10 @@ async function susunDariLedger(
 
   for (const r of rows) {
     const jenisKode = String(r.jenis || "").toUpperCase();
+    const isOpname = jenisKode === "STOK_OPNAME" || jenisKode === "STOK OPNAME";
     const isPivotLedger =
       pivotRaw != null &&
-      jenisKode === "STOK OPNAME" &&
+      isOpname &&
       ((pivotNoSesi != null && String(r.no_dokumen ?? "").trim() === pivotNoSesi) ||
         Number(r.id_referensi) === Number(pivotRaw.id));
     if (isPivotLedger) continue;
@@ -1073,7 +1076,7 @@ async function susunDariLedger(
     const totalDelta = isPindah ? 0 : qty;
     const punyaSplit = r.qty_gudang != null && r.qty_display != null;
     const splitOnlyOpname =
-      jenisKode === "STOK OPNAME" && qty === 0 && (num(r.qty_gudang) !== 0 || num(r.qty_display) !== 0);
+      isOpname && qty === 0 && (num(r.qty_gudang) !== 0 || num(r.qty_display) !== 0);
     const arah: ArahMutasi =
       isPindah || splitOnlyOpname ? "PINDAH" : qty >= 0 ? "MASUK" : "KELUAR";
     const pakaiDisplayDulu = !isPindah && !punyaSplit && qty < 0;
@@ -1299,10 +1302,9 @@ function finalisasiKartuStok(
   }
 
   // Selisih akibat edit stok manual yang tidak punya dokumen: tampilkan sebagai
-  // baris penyesuaian bila periode mencakup hari ini, supaya saldo akhir = stok sistem.
-  const hariIni = tanggalWib(Date.now());
+  // baris penyesuaian pada waktu update produk, supaya saldo akhir = stok sistem.
   let adaPenyesuaian = false;
-  if (end >= hariIni) {
+  {
     const adjDisplay = bersih(produk.stok_display_saat_ini - display);
     const adjGudang = bersih(produk.stok_gudang_saat_ini - gudang);
     const adjTotal = bersih(adjDisplay + adjGudang);
@@ -1312,7 +1314,9 @@ function finalisasiKartuStok(
       Math.abs(produk.total_saat_ini - total) > 0.01
     ) {
       const lastTs = events.length > 0 ? events[events.length - 1].tsMs : 0;
-      const nowMs = Math.max(Date.now(), lastTs + 1);
+      const updatedMs = produk.updated_at ? waktuMs(produk.updated_at) : Date.now();
+      const nowMs = Math.max(updatedMs, lastTs + 1);
+      const adjDate = tanggalWib(nowMs);
       const hppAdj = hppEfektif(produk.avco_saat_ini) ?? avcoBerjalan;
       const adjEvent: EventInternal = {
         key: "penyesuaian-stok-manual",
@@ -1350,7 +1354,7 @@ function finalisasiKartuStok(
       gudang = adjEvent.saldoGudang;
       display = adjEvent.saldoDisplay;
       total = adjEvent.saldoTotal;
-      adaPenyesuaian = true;
+      adaPenyesuaian = adjDate >= start && adjDate <= end;
     }
   }
 
